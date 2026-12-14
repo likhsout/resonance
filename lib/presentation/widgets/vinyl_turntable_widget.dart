@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:on_audio_query/on_audio_query.dart';
@@ -17,6 +18,7 @@ class VinylTurntableWidget extends StatefulWidget {
   final VoidCallback onSkipPrevious;
   final VoidCallback onOpenQueue;
   final VoidCallback onDoubleTapFavorite;
+  final ValueChanged<Uint8List?>? onArtworkLoaded;
 
   const VinylTurntableWidget({
     super.key,
@@ -29,6 +31,7 @@ class VinylTurntableWidget extends StatefulWidget {
     required this.onSkipPrevious,
     required this.onOpenQueue,
     required this.onDoubleTapFavorite,
+    this.onArtworkLoaded,
   });
 
   @override
@@ -39,6 +42,7 @@ class _VinylTurntableWidgetState extends State<VinylTurntableWidget>
     with SingleTickerProviderStateMixin {
   late final AnimationController _rotationController;
   bool _showHeartBurst = false;
+  int _artGen = 0;
 
   @override
   void initState() {
@@ -51,6 +55,41 @@ class _VinylTurntableWidgetState extends State<VinylTurntableWidget>
     if (widget.isPlaying) {
       _rotationController.repeat();
     }
+    _notifyArtwork();
+  }
+
+  Future<void> _notifyArtwork() async {
+    final cb = widget.onArtworkLoaded;
+    if (cb == null) return;
+    final gen = ++_artGen;
+    try {
+      final audioQuery = OnAudioQuery();
+      var bytes = await audioQuery.queryArtwork(
+        widget.trackId,
+        ArtworkType.AUDIO,
+        format: ArtworkFormat.JPEG,
+        size: 400,
+        quality: 80,
+      );
+      if ((bytes == null || bytes.isEmpty) &&
+          widget.albumId != null &&
+          widget.albumId! > 0) {
+        bytes = await audioQuery.queryArtwork(
+          widget.albumId!,
+          ArtworkType.ALBUM,
+          format: ArtworkFormat.JPEG,
+          size: 400,
+          quality: 80,
+        );
+      }
+      if (mounted && gen == _artGen) {
+        widget.onArtworkLoaded?.call(bytes);
+      }
+    } catch (_) {
+      if (mounted && gen == _artGen) {
+        widget.onArtworkLoaded?.call(null);
+      }
+    }
   }
 
   @override
@@ -62,6 +101,9 @@ class _VinylTurntableWidgetState extends State<VinylTurntableWidget>
       } else {
         _rotationController.stop(canceled: false);
       }
+    }
+    if (widget.trackId != oldWidget.trackId) {
+      _notifyArtwork();
     }
   }
 

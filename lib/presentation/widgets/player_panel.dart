@@ -143,9 +143,9 @@ class PlayerPanel extends StatelessWidget {
               left: horizontalMargin,
               right: horizontalMargin,
               child: PopScope(
-                canPop: t == 0.0,
+                canPop: t <= 0.05,
                 onPopInvokedWithResult: (didPop, _) {
-                  if (!didPop && t > 0.0) {
+                  if (!didPop && t > 0.05) {
                     _animateWithSpring(0.0);
                   }
                 },
@@ -507,6 +507,7 @@ class _MiniPlayerPlayPauseRing extends StatelessWidget {
                   ),
                 ),
                 IconButton(
+                  tooltip: isPlaying ? 'Pause' : 'Play',
                   iconSize: 24,
                   icon: Icon(
                     isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,

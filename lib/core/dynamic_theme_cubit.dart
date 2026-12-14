@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:typed_data';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -70,18 +72,27 @@ class DynamicThemeState extends Equatable {
 class DynamicThemeCubit extends Cubit<DynamicThemeState> {
   Color? _wallpaperSeed;
   Uint8List? _lastArtworkBytes;
+  Timer? _artworkDebounce;
+
+  @override
+  Future<void> close() {
+    _artworkDebounce?.cancel();
+    return super.close();
+  }
 
   DynamicThemeCubit({Color? initialSeed})
-      : super(DynamicThemeState(seedColor: initialSeed ?? AppTheme.defaultSeed));
+    : super(DynamicThemeState(seedColor: initialSeed ?? AppTheme.defaultSeed));
 
   /// Selects an accent preset or returns to dynamic extraction.
   void setAccentKey(String key) {
     final option = AppAccents.fromKey(key);
     if (option.isDynamic) {
-      emit(state.copyWith(
-        accentColorKey: AppAccents.dynamicKey,
-        isArtworkDominant: false,
-      ));
+      emit(
+        state.copyWith(
+          accentColorKey: AppAccents.dynamicKey,
+          isArtworkDominant: false,
+        ),
+      );
       // Re-evaluate from active artwork if available, otherwise wallpaper
       if (_lastArtworkBytes != null) {
         updateFromArtworkBytes(_lastArtworkBytes);
@@ -89,11 +100,13 @@ class DynamicThemeCubit extends Cubit<DynamicThemeState> {
         resetToDefaultOrWallpaper();
       }
     } else {
-      emit(state.copyWith(
-        seedColor: option.color!,
-        accentColorKey: key,
-        isArtworkDominant: false,
-      ));
+      emit(
+        state.copyWith(
+          seedColor: option.color!,
+          accentColorKey: key,
+          isArtworkDominant: false,
+        ),
+      );
     }
   }
 
@@ -121,8 +134,15 @@ class DynamicThemeCubit extends Cubit<DynamicThemeState> {
 
   /// Reads the cover's colours. They always drive the player background;
   /// they become the app accent only when the accent is set to dynamic.
-  Future<void> updateFromArtworkBytes(Uint8List? bytes) async {
+  ///
+  /// Debounced slightly so rapid carousel swipes settle at 60/120fps before
+  /// extracting palette colours from a downscaled 48×48 thumbnail.
+  Future<void> updateFromArtworkBytes(
+    Uint8List? bytes, {
+    Duration debounce = const Duration(milliseconds: 260),
+  }) async {
     _lastArtworkBytes = bytes;
+    _artworkDebounce?.cancel();
 
     if (bytes == null || bytes.isEmpty) {
       emit(state.copyWith(clearArtworkColors: true));
@@ -130,19 +150,36 @@ class DynamicThemeCubit extends Cubit<DynamicThemeState> {
       return;
     }
 
+    if (debounce > Duration.zero) {
+      final completer = Completer<void>();
+      _artworkDebounce = Timer(debounce, () async {
+        await _extractArtworkPalette(bytes);
+        if (!completer.isCompleted) completer.complete();
+      });
+      return completer.future;
+    }
+
+    await _extractArtworkPalette(bytes);
+  }
+
+  Future<void> _extractArtworkPalette(Uint8List bytes) async {
+    if (!identical(bytes, _lastArtworkBytes) || isClosed) return;
+
     try {
       final palette = await PaletteGenerator.fromImageProvider(
-        MemoryImage(bytes),
-        maximumColorCount: 16,
+        ResizeImage(MemoryImage(bytes), width: 48, height: 48),
+        maximumColorCount: 8,
       );
       // A newer cover arrived while this one was being read.
-      if (!identical(bytes, _lastArtworkBytes)) return;
+      if (!identical(bytes, _lastArtworkBytes) || isClosed) return;
 
-      final dominantColor = palette.vibrantColor?.color ??
+      final dominantColor =
+          palette.vibrantColor?.color ??
           palette.dominantColor?.color ??
           palette.mutedColor?.color;
 
-      final secondary = palette.darkVibrantColor?.color ??
+      final secondary =
+          palette.darkVibrantColor?.color ??
           palette.mutedColor?.color ??
           palette.lightVibrantColor?.color;
 
@@ -153,19 +190,23 @@ class DynamicThemeCubit extends Cubit<DynamicThemeState> {
       }
 
       if (state.isDynamic) {
-        emit(state.copyWith(
-          seedColor: dominantColor,
-          secondaryColor: secondary ?? dominantColor,
-          isArtworkDominant: true,
-          artworkColor: dominantColor,
-          artworkSecondaryColor: secondary ?? dominantColor,
-        ));
+        emit(
+          state.copyWith(
+            seedColor: dominantColor,
+            secondaryColor: secondary ?? dominantColor,
+            isArtworkDominant: true,
+            artworkColor: dominantColor,
+            artworkSecondaryColor: secondary ?? dominantColor,
+          ),
+        );
       } else {
         // Respect the chosen accent; only remember the cover colours.
-        emit(state.copyWith(
-          artworkColor: dominantColor,
-          artworkSecondaryColor: secondary ?? dominantColor,
-        ));
+        emit(
+          state.copyWith(
+            artworkColor: dominantColor,
+            artworkSecondaryColor: secondary ?? dominantColor,
+          ),
+        );
       }
     } catch (_) {
       emit(state.copyWith(clearArtworkColors: true));
@@ -183,9 +224,11 @@ class DynamicThemeCubit extends Cubit<DynamicThemeState> {
       }
     }
 
-    emit(state.copyWith(
-      seedColor: _wallpaperSeed ?? AppTheme.defaultSeed,
-      isArtworkDominant: false,
-    ));
+    emit(
+      state.copyWith(
+        seedColor: _wallpaperSeed ?? AppTheme.defaultSeed,
+        isArtworkDominant: false,
+      ),
+    );
   }
 }

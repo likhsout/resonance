@@ -1,24 +1,10 @@
 /// Domain-level enums for navigation, appearance, and library filtering in Resonance.
 library;
 
-enum LibrarySegment {
-  songs,
-  albums,
-  artists,
-  folders,
-}
+enum LibrarySegment { songs, albums, artists, playlists, folders }
 
-enum SeekbarStyle {
-  squiggly,
-  straight,
-}
+enum SeekbarStyle { squiggly, straight }
 
-enum NowPlayingSkin {
-  adaptiveCard,
-  vinylTurntable,
-}
+enum NowPlayingSkin { adaptiveCard, vinylTurntable }
 
-enum FolderFilterMode {
-  allExceptHidden,
-  onlySelected,
-}
+enum FolderFilterMode { allExceptHidden, onlySelected }

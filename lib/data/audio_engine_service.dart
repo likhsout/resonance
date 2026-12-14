@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:simple_audio_kit/simple_audio_kit.dart';
 
@@ -40,10 +41,12 @@ class AudioEngineServiceImpl implements AudioEngineService {
 
     final file = File(filePath);
     if (!file.existsSync()) {
-      throw const AudioEngineException('Audio file not found on disk or SD card unmounted');
+      throw const AudioEngineException(
+        'Audio file not found on disk or SD card unmounted',
+      );
     }
 
-    final playUrl = rawPath.startsWith('file://') ? rawPath : 'file://$rawPath';
+    final playUrl = Uri.file(filePath).toString();
 
     Object? loadError;
     final errorSub = Audio.errorStream.listen((e) => loadError ??= e);
@@ -134,7 +137,8 @@ class AudioEngineServiceImpl implements AudioEngineService {
   Stream<Duration?> get durationStream => Audio.durationStream;
 
   @override
-  Stream<AudioPlaybackState> get playbackStateStream => Audio.playbackStateStream;
+  Stream<AudioPlaybackState> get playbackStateStream =>
+      Audio.playbackStateStream;
 
   @override
   void setOnComplete(VoidCallback onComplete) {

@@ -2,17 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
+import '../../core/plural.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/time_formatter.dart';
 import '../../core/title_cleaner.dart';
+import '../../data/media_delete_service.dart';
 import '../../domain/track.dart';
 import '../blocs/favorites_cubit.dart';
+import '../blocs/library_bloc.dart';
+import '../blocs/library_event.dart';
 import '../blocs/player_bloc.dart';
 import '../blocs/player_event.dart';
 import '../blocs/playlist_cubit.dart';
 import 'expressive/expressive.dart';
 import 'track_details_sheet.dart';
-import '../../core/plural.dart';
 
 class TrackTile extends StatelessWidget {
   final Track track;
@@ -126,6 +129,7 @@ class TrackTile extends StatelessWidget {
             elevated: isPlaying,
             color: bgColor ?? Colors.transparent,
             onTap: onTap,
+            onLongPress: () => _showTrackOptions(context),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: child!,
           ),
@@ -192,6 +196,9 @@ class TrackTile extends StatelessWidget {
               ),
               const SizedBox(width: 2),
               IconButton(
+                tooltip: isFavorite
+                    ? 'Remove from favorites'
+                    : 'Add to favorites',
                 icon: Icon(
                   isFavorite
                       ? Icons.favorite_rounded
@@ -210,6 +217,7 @@ class TrackTile extends StatelessWidget {
                 },
               ),
               IconButton(
+                tooltip: 'More options',
                 icon: Icon(
                   Icons.more_vert_rounded,
                   color: colorScheme.onSurfaceVariant,
@@ -344,6 +352,39 @@ class TrackTile extends StatelessWidget {
                 ),
                 title: const Text('Track Details'),
                 subtitle: const Text('Format, bitrate, sample rate, path'),
+              ),
+            ),
+            ExpressiveGroupedItem(
+              onTap: () async {
+                Navigator.pop(ctx);
+                final messenger = ScaffoldMessenger.maybeOf(context);
+                LibraryBloc? libraryBloc;
+                try {
+                  libraryBloc = context.read<LibraryBloc>();
+                } catch (_) {}
+
+                final deleted = await MediaDeleteService.deleteTrack(track.id);
+                if (deleted) {
+                  libraryBloc?.add(const RefreshLibraryEvent());
+                  messenger?.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Deleted "${TitleCleaner.clean(track.title)}"',
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: ListTile(
+                leading: Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppSemanticColors.of(context).danger,
+                ),
+                title: Text(
+                  'Delete from Device',
+                  style: TextStyle(color: AppSemanticColors.of(context).danger),
+                ),
+                subtitle: const Text('Permanently remove this audio file'),
               ),
             ),
           ],

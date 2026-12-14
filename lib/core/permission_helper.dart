@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -29,7 +30,8 @@ class PermissionHelper {
     }
 
     // Fallback: Check Platform.operatingSystemVersion if available
-    final apiMatch = RegExp(r'API\s+(\d+)').firstMatch(Platform.operatingSystemVersion);
+    final apiMatch = RegExp(r'API\s+(\d+)')
+        .firstMatch(Platform.operatingSystemVersion);
     if (apiMatch != null) {
       _androidSdkInt = int.tryParse(apiMatch.group(1) ?? '');
     }
@@ -103,6 +105,10 @@ class PermissionHelper {
         if (status.isGranted) return true;
         final result = await Permission.audio.request();
         if (result.isGranted) return true;
+        if (result.isPermanentlyDenied) {
+          await openAppSettings();
+          return false;
+        }
 
         // Fallback for custom ROMs/OEMs where storage might be required
         if (await Permission.storage.isGranted) return true;
@@ -112,12 +118,20 @@ class PermissionHelper {
         final status = await Permission.storage.status;
         if (status.isGranted) return true;
         final result = await Permission.storage.request();
+        if (result.isPermanentlyDenied) {
+          await openAppSettings();
+          return false;
+        }
         return result.isGranted;
       }
     } else if (Platform.isIOS) {
       final status = await Permission.mediaLibrary.status;
       if (status.isGranted) return true;
       final result = await Permission.mediaLibrary.request();
+      if (result.isPermanentlyDenied) {
+        await openAppSettings();
+        return false;
+      }
       return result.isGranted;
     }
     return true;

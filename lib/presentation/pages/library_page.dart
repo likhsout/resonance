@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../domain/navigation_enums.dart';
 import '../../domain/playlist.dart';
 import '../../domain/track.dart';
+import '../blocs/favorites_cubit.dart';
 import '../blocs/library_bloc.dart';
 import '../blocs/library_event.dart';
 import '../blocs/library_state.dart';
@@ -33,11 +34,18 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   final ScrollController _scrollController = ScrollController();
   bool _isSearching = false;
   LibrarySegment _currentSegment = LibrarySegment.songs;
+  LibraryBloc? _libraryBloc;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _libraryBloc = context.read<LibraryBloc>();
   }
 
   @override
@@ -54,9 +62,34 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (_searchController.text.isNotEmpty) {
+      _libraryBloc?.add(const SearchQueryChangedEvent(''));
+    }
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Set<String>? _watchFavoriteIds(BuildContext context) {
+    try {
+      return context.watch<FavoritesCubit>().state;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  List<Track> _resolveTracks(LibraryState state, Set<String>? liveFavIds) {
+    if (state.activeCategory != 'Favorites' || liveFavIds == null) {
+      return state.filteredTracks;
+    }
+    final q = state.searchQuery.trim().toLowerCase();
+    return state.visibleTracks.where((t) {
+      if (!liveFavIds.contains(t.id)) return false;
+      if (q.isEmpty) return true;
+      return t.title.toLowerCase().contains(q) ||
+          t.artist.toLowerCase().contains(q) ||
+          t.album.toLowerCase().contains(q);
+    }).toList();
   }
 
   @override
@@ -190,6 +223,16 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                             label: Text('Artists'),
                             icon: Icon(Icons.person_rounded, size: 16),
                           ),
+                          ButtonSegment(
+                            value: LibrarySegment.playlists,
+                            label: Text('Playlists'),
+                            icon: Icon(Icons.queue_music_rounded, size: 16),
+                          ),
+                          ButtonSegment(
+                            value: LibrarySegment.folders,
+                            label: Text('Folders'),
+                            icon: Icon(Icons.folder_rounded, size: 16),
+                          ),
                         ],
                         selected: {_currentSegment},
                         showSelectedIcon: false,
@@ -198,8 +241,18 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                         onSelectionChanged: (selected) {
+                          final next = selected.first;
                           setState(() {
-                            _currentSegment = selected.first;
+                            _currentSegment = next;
+                            if (_isSearching &&
+                                (next == LibrarySegment.playlists ||
+                                    next == LibrarySegment.folders)) {
+                              _isSearching = false;
+                              _searchController.clear();
+                              context.read<LibraryBloc>().add(
+                                const SearchQueryChangedEvent(''),
+                              );
+                            }
                           });
                         },
                       ),
@@ -254,15 +307,26 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                       state.visibleTracks,
                     ),
                     _ => switch (_currentSegment) {
+                      LibrarySegment.playlists => _buildPlaylistsView(
+                        context,
+                        state.visibleTracks,
+                      ),
+                      LibrarySegment.folders => _buildFolderListView(
+                        context,
+                        state.visibleTracks,
+                      ),
                       LibrarySegment.albums => _buildAlbumsGridView(
                         context,
-                        state.filteredTracks,
+                        _resolveTracks(state, _watchFavoriteIds(context)),
                       ),
                       LibrarySegment.artists => _buildArtistsListView(
                         context,
-                        state.filteredTracks,
+                        _resolveTracks(state, _watchFavoriteIds(context)),
                       ),
-                      _ => _buildTrackListView(context, state.filteredTracks),
+                      LibrarySegment.songs => _buildTrackListView(
+                        context,
+                        _resolveTracks(state, _watchFavoriteIds(context)),
+                      ),
                     },
                   },
                 };

@@ -22,9 +22,24 @@ Future<Box<dynamic>> _openBoxSafely(
 
   try {
     return await Hive.openBox(name).timeout(timeout);
-  } catch (error) {
+  } on TimeoutException catch (error) {
+    // Never delete user data (playlists, favorites, positions) on a slow start;
+    // simply wait for the box to finish opening without timeout.
     debugPrint(
-      '[HiveBootstrap] Warning: Failed to open box "$name" normally: $error. Attempting recovery.',
+      '[HiveBootstrap] Warning: Box "$name" timed out after $timeout ($error). Waiting without deleting.',
+    );
+    return await Hive.openBox(name);
+  } catch (error) {
+    final isCorruption =
+        error is HiveError || error is FormatException || error is RangeError;
+    if (!isCorruption) {
+      debugPrint(
+        '[HiveBootstrap] Warning: Non-corruption error opening "$name": $error. Retrying without deleting.',
+      );
+      return await Hive.openBox(name);
+    }
+    debugPrint(
+      '[HiveBootstrap] Warning: Box "$name" appears corrupted: $error. Attempting recovery.',
     );
     try {
       await Hive.deleteBoxFromDisk(name);

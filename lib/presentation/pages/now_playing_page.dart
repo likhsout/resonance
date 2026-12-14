@@ -649,6 +649,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                 onOpenQueue: () => QueueSheet.show(context),
                                 onDoubleTapFavorite: () =>
                                     _triggerDoubleTapHeart(context, track.id),
+                                onArtworkLoaded: (bytes) {
+                                  context
+                                      .read<DynamicThemeCubit>()
+                                      .updateFromArtworkBytes(bytes);
+                                },
                               )
                             else if (state.queue.isEmpty)
                               GestureDetector(
@@ -724,59 +729,66 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                           state.queue[index].track;
                                       final isCurrentPage =
                                           index == state.currentIndex;
-                                      return Center(
-                                        child: GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onDoubleTap: () =>
-                                              _triggerDoubleTapHeart(
-                                                context,
-                                                itemTrack.id,
-                                              ),
-                                          onVerticalDragEnd: (details) {
-                                            final vy = details
-                                                .velocity
-                                                .pixelsPerSecond
-                                                .dy;
-                                            if (vy < -200) {
-                                              QueueSheet.show(context);
-                                            } else if (vy > 200) {
-                                              if (widget.onCollapse != null) {
-                                                widget.onCollapse!();
-                                              } else {
-                                                Navigator.of(context).pop();
+                                      return Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 24,
+                                        ),
+                                        child: Center(
+                                          child: GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onDoubleTap: () =>
+                                                _triggerDoubleTapHeart(
+                                                  context,
+                                                  itemTrack.id,
+                                                ),
+                                            onVerticalDragEnd: (details) {
+                                              final vy = details
+                                                  .velocity
+                                                  .pixelsPerSecond
+                                                  .dy;
+                                              if (vy < -200) {
+                                                QueueSheet.show(context);
+                                              } else if (vy > 200) {
+                                                if (widget.onCollapse != null) {
+                                                  widget.onCollapse!();
+                                                } else {
+                                                  Navigator.of(context).pop();
+                                                }
                                               }
-                                            }
-                                          },
-                                          child: AdaptiveArtworkCard(
-                                            key: ValueKey(
-                                              state.queue[index].uid,
-                                            ),
-                                            trackId:
-                                                int.tryParse(itemTrack.id) ?? 0,
-                                            albumId: itemTrack.albumId,
-                                            isPlaying:
-                                                isCurrentPage &&
-                                                state.isPlaying,
-                                            showGlow: isCurrentPage,
-                                            glowColor: artGlow,
-                                            maxWidth: maxArtworkWidth,
-                                            maxHeight: maxArtworkHeight,
-                                            onTogglePlayPause: () {
-                                              context.read<PlayerBloc>().add(
-                                                const TogglePlayPauseRequested(),
-                                              );
                                             },
-                                            onArtworkLoaded: isCurrentPage
-                                                ? (bytes) {
-                                                    context
-                                                        .read<
-                                                          DynamicThemeCubit
-                                                        >()
-                                                        .updateFromArtworkBytes(
-                                                          bytes,
-                                                        );
-                                                  }
-                                                : null,
+                                            child: AdaptiveArtworkCard(
+                                              key: ValueKey(
+                                                state.queue[index].uid,
+                                              ),
+                                              trackId:
+                                                  int.tryParse(itemTrack.id) ??
+                                                  0,
+                                              albumId: itemTrack.albumId,
+                                              isPlaying:
+                                                  isCurrentPage &&
+                                                  state.isPlaying,
+                                              showGlow: isCurrentPage,
+                                              glowColor: artGlow,
+                                              maxWidth: (maxArtworkWidth - 48)
+                                                  .clamp(120.0, 600.0),
+                                              maxHeight: maxArtworkHeight,
+                                              onTogglePlayPause: () {
+                                                context.read<PlayerBloc>().add(
+                                                  const TogglePlayPauseRequested(),
+                                                );
+                                              },
+                                              onArtworkLoaded: isCurrentPage
+                                                  ? (bytes) {
+                                                      context
+                                                          .read<
+                                                            DynamicThemeCubit
+                                                          >()
+                                                          .updateFromArtworkBytes(
+                                                            bytes,
+                                                          );
+                                                    }
+                                                  : null,
+                                            ),
                                           ),
                                         ),
                                       );
@@ -869,25 +881,27 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                         );
                       }
 
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: Column(
-                          children: [
-                            // The cover floats, centred, in all the space above
-                            // the controls, at its natural shape.
-                            Expanded(
-                              child: LayoutBuilder(
-                                builder: (context, box) => Center(
-                                  child: artwork(
-                                    box.maxWidth,
-                                    (box.maxHeight - 32).clamp(160.0, 520.0),
-                                  ),
+                      return Column(
+                        children: [
+                          // The cover floats, centred, in all the space above
+                          // the controls, at its natural shape. Full-bleed
+                          // width gives the ambient glow room to fade out
+                          // cleanly without hitting a clip edge.
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, box) => Center(
+                                child: artwork(
+                                  box.maxWidth,
+                                  (box.maxHeight - 32).clamp(160.0, 520.0),
                                 ),
                               ),
                             ),
-                            controls,
-                          ],
-                        ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: controls,
+                          ),
+                        ],
                       );
                     },
                   ),

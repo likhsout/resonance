@@ -35,6 +35,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
   final List<int> _shuffleHistory = [];
   int _consecutiveFailures = 0;
+  int _loadGeneration = 0;
 
   /// Whether the audio engine currently holds the track shown in [state].
   /// False after a session restore, after the queue completes, and after a
@@ -342,6 +343,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       ),
     );
 
+    final loadGen = ++_loadGeneration;
     try {
       // Resume heuristic: Seek only if saved positionMs > 5000 and < (durationMs - 10000)
       var keepPosition = true;
@@ -352,6 +354,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         resumeMinMs =
             (await _settingsRepository?.getResumeMinDurationMin() ?? 0) * 60000;
       } catch (_) {}
+      if (loadGen != _loadGeneration) return;
 
       final duration = event.track.durationMs;
       // Tracks shorter than the chosen length always start from the top.
@@ -362,6 +365,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           : keepPosition && longEnough
           ? await _positionRepository.getPosition(event.track.id) ?? 0
           : 0;
+      if (loadGen != _loadGeneration) return;
 
       int initialSeekMs = 0;
       if (savedMs > 5000 && (duration <= 0 || savedMs < (duration - 10000))) {
@@ -369,8 +373,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       }
 
       await _audioService.play(event.track, initialPositionMs: initialSeekMs);
+      if (loadGen != _loadGeneration) return;
       if (state.playbackSpeed != 1.0) {
         await _audioService.setSpeed(state.playbackSpeed);
+        if (loadGen != _loadGeneration) return;
       }
 
       _consecutiveFailures = 0;
@@ -386,9 +392,16 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
       await _persistSession();
     } catch (e) {
+      if (loadGen != _loadGeneration) return;
       _consecutiveFailures++;
+      final canSkipNext =
+          state.queue.length > 1 &&
+          (index < state.queue.length - 1 ||
+              state.repeatMode == PlaybackRepeatMode.all ||
+              state.isShuffleEnabled);
       // Auto-skip on corrupt or missing tracks up to 3 consecutive failures
-      if (_consecutiveFailures < 3 && state.queue.length > 1) {
+      // only when there is another track to advance to.
+      if (_consecutiveFailures < 3 && canSkipNext) {
         add(const SkipNextRequested());
       } else {
         _consecutiveFailures = 0;

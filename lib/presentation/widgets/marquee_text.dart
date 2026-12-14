@@ -28,6 +28,7 @@ class _MarqueeTextState extends State<MarqueeText> {
   late final ScrollController _scrollController = ScrollController();
   bool _isScrolling = false;
   double _maxScrollExtent = 0.0;
+  int _loopToken = 0;
 
   @override
   void initState() {
@@ -66,6 +67,7 @@ class _MarqueeTextState extends State<MarqueeText> {
   }
 
   void _stopScroll() {
+    _loopToken++;
     _isScrolling = false;
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0);
@@ -82,14 +84,23 @@ class _MarqueeTextState extends State<MarqueeText> {
     _maxScrollExtent = _scrollController.position.maxScrollExtent;
     if (_maxScrollExtent > 4.0 && !_isScrolling) {
       _isScrolling = true;
-      _runMarqueeLoop();
+      final token = ++_loopToken;
+      _runMarqueeLoop(token);
     }
   }
 
-  Future<void> _runMarqueeLoop() async {
-    while (mounted && _isScrolling && _scrollController.hasClients) {
+  Future<void> _runMarqueeLoop(int token) async {
+    while (mounted &&
+        _isScrolling &&
+        token == _loopToken &&
+        _scrollController.hasClients) {
       await Future.delayed(widget.pauseDuration);
-      if (!mounted || !_isScrolling || !_scrollController.hasClients) break;
+      if (!mounted ||
+          !_isScrolling ||
+          token != _loopToken ||
+          !_scrollController.hasClients) {
+        break;
+      }
 
       final durationMs = ((_maxScrollExtent / widget.pixelsPerSecond) * 1000)
           .round();
@@ -99,10 +110,20 @@ class _MarqueeTextState extends State<MarqueeText> {
         curve: Curves.linear,
       );
 
-      if (!mounted || !_isScrolling || !_scrollController.hasClients) break;
+      if (!mounted ||
+          !_isScrolling ||
+          token != _loopToken ||
+          !_scrollController.hasClients) {
+        break;
+      }
       await Future.delayed(widget.pauseDuration);
 
-      if (!mounted || !_isScrolling || !_scrollController.hasClients) break;
+      if (!mounted ||
+          !_isScrolling ||
+          token != _loopToken ||
+          !_scrollController.hasClients) {
+        break;
+      }
       await _scrollController.animateTo(
         0,
         duration: Duration(milliseconds: durationMs),
@@ -113,13 +134,15 @@ class _MarqueeTextState extends State<MarqueeText> {
 
   @override
   Widget build(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Measure plain text width
+        // Measure plain text width respecting system text scale factor
         final textPainter = TextPainter(
           text: TextSpan(text: widget.text, style: widget.style),
           maxLines: 1,
           textDirection: TextDirection.ltr,
+          textScaler: textScaler,
         )..layout();
 
         final overflows = textPainter.width > constraints.maxWidth;

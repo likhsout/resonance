@@ -64,6 +64,7 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
   double _aspectRatio = 1.0;
   bool _isLoading = true;
   bool _showFeedback = false;
+  int _loadGen = 0;
 
   void _triggerTapFeedback() {
     if (widget.onTogglePlayPause == null) return;
@@ -87,6 +88,14 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
     if (oldWidget.trackId != widget.trackId ||
         oldWidget.initialBytes != widget.initialBytes) {
       _loadArtwork();
+    } else if (oldWidget.onArtworkLoaded == null &&
+        widget.onArtworkLoaded != null &&
+        !_isLoading) {
+      // Pre-built carousel neighbour just became the active page: report its
+      // already-loaded bytes so DynamicThemeCubit updates the backdrop/theme.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onArtworkLoaded?.call(_bytes);
+      });
     }
   }
 
@@ -112,12 +121,13 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
 
   Future<void> _loadArtwork() async {
     final trackId = widget.trackId;
+    final gen = ++_loadGen;
 
     if (widget.initialBytes != null) {
       final bytes = widget.initialBytes!;
       final ratio = await _readAspectRatio(bytes);
       _putCache(trackId, bytes, ratio);
-      if (mounted) {
+      if (mounted && gen == _loadGen) {
         setState(() {
           _bytes = bytes;
           _aspectRatio = ratio;
@@ -135,7 +145,7 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
       _artworkCache[trackId] = cachedBytes;
       _ratioCache[trackId] = cachedRatio;
 
-      if (mounted) {
+      if (mounted && gen == _loadGen) {
         setState(() {
           _bytes = cachedBytes;
           _aspectRatio = cachedRatio;
@@ -179,7 +189,7 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
 
       _putCache(trackId, bytes, ratio);
 
-      if (mounted) {
+      if (mounted && gen == _loadGen) {
         setState(() {
           _bytes = bytes;
           _aspectRatio = ratio;
@@ -188,7 +198,7 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
         widget.onArtworkLoaded?.call(bytes);
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && gen == _loadGen) {
         setState(() {
           _bytes = null;
           _aspectRatio = 1.0;
@@ -260,21 +270,21 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
                       color: widget.glowColor.withValues(
                         alpha: !widget.showGlow
                             ? 0.0
-                            : (widget.isPlaying ? 0.38 : 0.20),
+                            : (widget.isPlaying ? 0.32 : 0.18),
                       ),
-                      blurRadius: widget.isPlaying ? 40 : 24,
-                      spreadRadius: widget.isPlaying ? 0 : -4,
-                      offset: Offset(0, widget.isPlaying ? 18 : 10),
+                      blurRadius: widget.isPlaying ? 28 : 18,
+                      spreadRadius: -2,
+                      offset: Offset(0, widget.isPlaying ? 12 : 7),
                     ),
                     BoxShadow(
                       color: const Color(0xFF000000).withValues(
                         alpha: !widget.showGlow
                             ? 0.0
-                            : (widget.isPlaying ? 0.20 : 0.12),
+                            : (widget.isPlaying ? 0.16 : 0.10),
                       ),
-                      blurRadius: widget.isPlaying ? 16 : 10,
+                      blurRadius: widget.isPlaying ? 14 : 8,
                       spreadRadius: -2,
-                      offset: Offset(0, widget.isPlaying ? 8 : 5),
+                      offset: Offset(0, widget.isPlaying ? 6 : 4),
                     ),
                   ],
                 ),

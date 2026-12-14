@@ -66,6 +66,7 @@ class _FluidSeekBarState extends State<FluidSeekBar>
 
   /// Target of a seek that the engine has not confirmed yet.
   int? _pendingSeekMs;
+  DateTime? _pendingSeekSetAt;
 
   @override
   void initState() {
@@ -78,12 +79,28 @@ class _FluidSeekBarState extends State<FluidSeekBar>
   void didUpdateWidget(covariant FluidSeekBar oldWidget) {
     super.didUpdateWidget(oldWidget);
 
+    if (widget.durationMs != oldWidget.durationMs) {
+      _pendingSeekMs = null;
+      _pendingSeekSetAt = null;
+    }
+
     if (widget.positionMs != oldWidget.positionMs) {
       final pending = _pendingSeekMs;
       if (pending != null) {
-        // Ignore stale ticks from before the seek landed.
-        if ((widget.positionMs - pending).abs() > 1500) return;
+        final expired =
+            _pendingSeekSetAt != null &&
+            DateTime.now().difference(_pendingSeekSetAt!) >
+                const Duration(seconds: 2);
+        final nearEnd =
+            widget.durationMs > 0 && pending >= widget.durationMs - 1000;
+        // Ignore stale ticks from before the seek landed, unless expired or near track end.
+        if (!expired &&
+            !nearEnd &&
+            (widget.positionMs - pending).abs() > 1500) {
+          return;
+        }
         _pendingSeekMs = null;
+        _pendingSeekSetAt = null;
       }
       final drift = widget.positionMs - _shownMs.value;
       // Small drift: ease toward the reported position so the handle never
@@ -121,7 +138,9 @@ class _FluidSeekBarState extends State<FluidSeekBar>
     // Predict at most a short way past the last report, in case updates stop.
     final predicted =
         _anchorMs + math.min(sinceAnchorMs, 1500) * widget.playbackSpeed;
-    final max = widget.durationMs > 0 ? widget.durationMs.toDouble() : predicted;
+    final max = widget.durationMs > 0
+        ? widget.durationMs.toDouble()
+        : predicted;
     _shownMs.value = predicted.clamp(0.0, max);
   }
 
@@ -153,6 +172,7 @@ class _FluidSeekBarState extends State<FluidSeekBar>
     final target = (_dragRatio * widget.durationMs).round();
     HapticFeedback.selectionClick();
     _pendingSeekMs = target;
+    _pendingSeekSetAt = DateTime.now();
     _shownMs.value = target.toDouble();
     _anchorMs = target.toDouble();
     setState(() => _isDragging = false);
@@ -202,6 +222,26 @@ class _FluidSeekBarState extends State<FluidSeekBar>
           slider: true,
           label: 'Playback position',
           value: TimeFormatter.formatMs(labelMs),
+          increasedValue: TimeFormatter.formatMs(
+            (labelMs + 10000).clamp(0, widget.durationMs),
+          ),
+          decreasedValue: TimeFormatter.formatMs(
+            (labelMs - 10000).clamp(0, widget.durationMs),
+          ),
+          onIncrease: widget.durationMs > 0
+              ? () => widget.onSeek(
+                  Duration(
+                    milliseconds: (labelMs + 10000).clamp(0, widget.durationMs),
+                  ),
+                )
+              : null,
+          onDecrease: widget.durationMs > 0
+              ? () => widget.onSeek(
+                  Duration(
+                    milliseconds: (labelMs - 10000).clamp(0, widget.durationMs),
+                  ),
+                )
+              : null,
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;

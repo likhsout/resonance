@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+
 import 'navigation_enums.dart';
 
 /// Entity representing folder filtering rules in Resonance.
@@ -72,7 +73,7 @@ class FolderFilter extends Equatable {
     if (mode == FolderFilterMode.allExceptHidden) {
       return !excludedPaths.any((rule) => isWithin(folderPath, rule));
     }
-    if (includedPaths.isEmpty) return true;
+    if (includedPaths.isEmpty) return false;
     return includedPaths.any((rule) => isWithin(folderPath, rule));
   }
 

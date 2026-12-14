@@ -12,7 +12,8 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
   final AudioRepository _repository;
   final FolderRulesRepository? _folderRulesRepository;
 
-  LibraryBloc(this._repository, [this._folderRulesRepository]) : super(const LibraryState()) {
+  LibraryBloc(this._repository, [this._folderRulesRepository])
+    : super(const LibraryState()) {
     on<LoadLibraryEvent>(_onLoadLibrary);
     on<RefreshLibraryEvent>(_onRefreshLibrary);
     on<FilterCategoryEvent>(_onFilterCategory);
@@ -37,38 +38,48 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
 
       final tracks = await _repository.getLocalTracks();
       if (tracks.isEmpty) {
-        emit(state.copyWith(
-          status: LibraryStatus.empty,
-          allTracks: [],
-          visibleTracks: [],
-          filteredTracks: [],
-          folderFilter: activeFilter,
-        ));
-      } else {
-        emit(state.copyWith(
-          status: LibraryStatus.loaded,
-          allTracks: tracks,
-          visibleTracks: _visible(tracks, activeFilter),
-          folderFilter: activeFilter,
-          filteredTracks: _applyFiltersAndSort(
-            tracks,
-            state.activeCategory,
-            state.searchQuery,
-            state.sortOption,
-            activeFilter,
+        emit(
+          state.copyWith(
+            status: LibraryStatus.empty,
+            allTracks: [],
+            visibleTracks: [],
+            filteredTracks: [],
+            folderFilter: activeFilter,
           ),
-        ));
+        );
+      } else {
+        emit(
+          state.copyWith(
+            status: LibraryStatus.loaded,
+            allTracks: tracks,
+            visibleTracks: _visible(tracks, activeFilter),
+            folderFilter: activeFilter,
+            filteredTracks: _applyFiltersAndSort(
+              tracks,
+              state.activeCategory,
+              state.searchQuery,
+              state.sortOption,
+              activeFilter,
+            ),
+          ),
+        );
       }
-    } on StorageException {
-      emit(state.copyWith(
-        status: LibraryStatus.permissionDenied,
-        errorMessage: 'Storage/Audio permission denied',
-      ));
+    } on StorageException catch (e) {
+      final isPermission = e.message.toLowerCase().contains('permission');
+      emit(
+        state.copyWith(
+          status: isPermission
+              ? LibraryStatus.permissionDenied
+              : LibraryStatus.error,
+          errorMessage: isPermission
+              ? 'Storage/Audio permission denied'
+              : e.message,
+        ),
+      );
     } catch (e) {
-      emit(state.copyWith(
-        status: LibraryStatus.error,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        state.copyWith(status: LibraryStatus.error, errorMessage: e.toString()),
+      );
     }
   }
 
@@ -78,27 +89,35 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
   ) async {
     try {
       final tracks = await _repository.scanStorage();
-      emit(state.copyWith(
-        status: tracks.isEmpty ? LibraryStatus.empty : LibraryStatus.loaded,
-        allTracks: tracks,
-        visibleTracks: _visible(tracks, state.folderFilter),
-        filteredTracks: _applyFiltersAndSort(
-          tracks,
-          state.activeCategory,
-          state.searchQuery,
-          state.sortOption,
+      emit(
+        state.copyWith(
+          status: tracks.isEmpty ? LibraryStatus.empty : LibraryStatus.loaded,
+          allTracks: tracks,
+          visibleTracks: _visible(tracks, state.folderFilter),
+          filteredTracks: _applyFiltersAndSort(
+            tracks,
+            state.activeCategory,
+            state.searchQuery,
+            state.sortOption,
+          ),
         ),
-      ));
-    } on StorageException {
-      emit(state.copyWith(
-        status: LibraryStatus.permissionDenied,
-        errorMessage: 'Storage/Audio permission denied',
-      ));
+      );
+    } on StorageException catch (e) {
+      final isPermission = e.message.toLowerCase().contains('permission');
+      emit(
+        state.copyWith(
+          status: isPermission
+              ? LibraryStatus.permissionDenied
+              : LibraryStatus.error,
+          errorMessage: isPermission
+              ? 'Storage/Audio permission denied'
+              : e.message,
+        ),
+      );
     } catch (e) {
-      emit(state.copyWith(
-        status: LibraryStatus.error,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        state.copyWith(status: LibraryStatus.error, errorMessage: e.toString()),
+      );
     }
   }
 
@@ -106,46 +125,52 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     FilterCategoryEvent event,
     Emitter<LibraryState> emit,
   ) {
-    emit(state.copyWith(
-      activeCategory: event.category,
-      filteredTracks: _applyFiltersAndSort(
-        state.allTracks,
-        event.category,
-        state.searchQuery,
-        state.sortOption,
+    emit(
+      state.copyWith(
+        activeCategory: event.category,
+        filteredTracks: _applyFiltersAndSort(
+          state.allTracks,
+          event.category,
+          state.searchQuery,
+          state.sortOption,
+        ),
       ),
-    ));
+    );
   }
 
   void _onSearchQueryChanged(
     SearchQueryChangedEvent event,
     Emitter<LibraryState> emit,
   ) {
-    emit(state.copyWith(
-      searchQuery: event.query,
-      filteredTracks: _applyFiltersAndSort(
-        state.allTracks,
-        state.activeCategory,
-        event.query,
-        state.sortOption,
+    emit(
+      state.copyWith(
+        searchQuery: event.query,
+        filteredTracks: _applyFiltersAndSort(
+          state.allTracks,
+          state.activeCategory,
+          event.query,
+          state.sortOption,
+        ),
       ),
-    ));
+    );
   }
 
   void _onChangeSortOption(
     ChangeSortOptionEvent event,
     Emitter<LibraryState> emit,
   ) {
-    emit(state.copyWith(
-      sortOption: event.sortOption,
-      filteredTracks: _applyFiltersAndSort(
-        state.allTracks,
-        state.activeCategory,
-        state.searchQuery,
-        event.sortOption,
-        state.folderFilter,
+    emit(
+      state.copyWith(
+        sortOption: event.sortOption,
+        filteredTracks: _applyFiltersAndSort(
+          state.allTracks,
+          state.activeCategory,
+          state.searchQuery,
+          event.sortOption,
+          state.folderFilter,
+        ),
       ),
-    ));
+    );
   }
 
   void _onUpdateFolderFilter(
@@ -153,17 +178,19 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     Emitter<LibraryState> emit,
   ) {
     _folderRulesRepository?.saveFolderFilter(event.filter);
-    emit(state.copyWith(
-      folderFilter: event.filter,
-      visibleTracks: _visible(state.allTracks, event.filter),
-      filteredTracks: _applyFiltersAndSort(
-        state.allTracks,
-        state.activeCategory,
-        state.searchQuery,
-        state.sortOption,
-        event.filter,
+    emit(
+      state.copyWith(
+        folderFilter: event.filter,
+        visibleTracks: _visible(state.allTracks, event.filter),
+        filteredTracks: _applyFiltersAndSort(
+          state.allTracks,
+          state.activeCategory,
+          state.searchQuery,
+          state.sortOption,
+          event.filter,
+        ),
       ),
-    ));
+    );
   }
 
   Future<void> _onToggleFavoriteTrack(
@@ -178,22 +205,23 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
       return t;
     }).toList();
 
-    emit(state.copyWith(
-      allTracks: updatedTracks,
-      visibleTracks: _visible(updatedTracks, state.folderFilter),
-      filteredTracks: _applyFiltersAndSort(
-        updatedTracks,
-        state.activeCategory,
-        state.searchQuery,
-        state.sortOption,
-        state.folderFilter,
+    emit(
+      state.copyWith(
+        allTracks: updatedTracks,
+        visibleTracks: _visible(updatedTracks, state.folderFilter),
+        filteredTracks: _applyFiltersAndSort(
+          updatedTracks,
+          state.activeCategory,
+          state.searchQuery,
+          state.sortOption,
+          state.folderFilter,
+        ),
       ),
-    ));
+    );
   }
 
-  List<Track> _visible(List<Track> tracks, FolderFilter filter) => tracks
-      .where((t) => filter.isTrackAllowed(t.uri, t.durationMs))
-      .toList();
+  List<Track> _visible(List<Track> tracks, FolderFilter filter) =>
+      tracks.where((t) => filter.isTrackAllowed(t.uri, t.durationMs)).toList();
 
   List<Track> _applyFiltersAndSort(
     List<Track> tracks,
@@ -203,7 +231,9 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     FolderFilter? folderFilter,
   ]) {
     final activeFilter = folderFilter ?? state.folderFilter;
-    var result = tracks.where((t) => activeFilter.isTrackAllowed(t.uri, t.durationMs)).toList();
+    var result = tracks
+        .where((t) => activeFilter.isTrackAllowed(t.uri, t.durationMs))
+        .toList();
 
     if (category == 'Favorites') {
       result = result.where((t) => t.isFavorite).toList();
@@ -220,11 +250,17 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
 
     switch (sortOption) {
       case TrackSortOption.titleAsc:
-        result.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+        result.sort(
+          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+        );
       case TrackSortOption.titleDesc:
-        result.sort((a, b) => b.title.toLowerCase().compareTo(a.title.toLowerCase()));
+        result.sort(
+          (a, b) => b.title.toLowerCase().compareTo(a.title.toLowerCase()),
+        );
       case TrackSortOption.artistAsc:
-        result.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
+        result.sort(
+          (a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()),
+        );
       case TrackSortOption.durationDesc:
         result.sort((a, b) => b.durationMs.compareTo(a.durationMs));
       case TrackSortOption.dateAddedDesc:
