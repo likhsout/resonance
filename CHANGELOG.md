@@ -2,6 +2,23 @@
 
 All notable changes to **Resonance** are documented in this file.
 
+## [1.1.1+3] - 2026-12-14
+
+### Added
+- **Press-and-Hold Track Options & Delete from Device**: Long-pressing any track opens the options sheet with a new **Delete from Device** action powered by Android 11+ Scoped Storage (`MediaStore.createDeleteRequest`), requiring zero write permissions.
+- **Reachable Playlists & Folders**: Added **Playlists** and **Folders** directly to the Library segment bar.
+
+### Changed
+- **Debounced 48×48 Palette Extraction**: Downscaled cover color quantization to 48×48 and debounced by 260ms so swiping the Now Playing carousel stays smooth at full refresh rate.
+- **Full-Bleed Now Playing Cover Glow**: Moved horizontal padding inside each carousel page so the cover glow fades out cleanly with zero left/right clip edges.
+
+### Fixed
+- **Data Safety**: `_openBoxSafely` no longer deletes Hive boxes on startup `TimeoutException` — only on genuine corruption.
+- **Special-Character Filenames**: Encoded local track URIs with `Uri.file(...)` so paths containing `#`, `?`, or `%` play cleanly.
+- **Playback State & Races**: Added `_loadGeneration` to drop stale loads on rapid taps and prevented broken last tracks from staying stuck on `loading`.
+- **Library & Permissions**: Fixed `FolderFilterMode.onlySelected` initial state, wired Library **Favorites** chip reactively, distinguished scan errors from permission denials, cleared hidden search on segment switches, and opened Android App Settings on permanently denied storage permission.
+- **Player UI & Accessibility**: Fixed Back button exit after collapsing the player, synced dynamic theme/backdrop on carousel swipe & vinyl view, fixed `FluidSeekBar` last-second freeze + `Semantics`, fixed `MarqueeText` large font scaling + duplicate loops, and added accessibility tooltips on `TrackTile`.
+
 ## [1.1.0+2] - 2026-12-14
 
 ### Added

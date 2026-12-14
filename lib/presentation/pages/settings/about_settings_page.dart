@@ -58,7 +58,7 @@ class AboutSettingsPage extends StatelessWidget {
                 Text('Resonance', style: theme.textTheme.headlineSmall),
                 const SizedBox(height: 4),
                 Text(
-                  'Version 1.1.0 (Release Build)',
+                  'Version 1.1.1 (Release Build)',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -234,7 +234,7 @@ class AboutSettingsPage extends StatelessWidget {
               showLicensePage(
                 context: context,
                 applicationName: 'Resonance',
-                applicationVersion: '1.1.0',
+                applicationVersion: '1.1.1',
                 applicationIcon: Padding(
                   padding: const EdgeInsets.all(8.0),
                   child: Icon(
