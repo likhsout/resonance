@@ -24,6 +24,8 @@ void main() {
           .thenReturn(<String>[]);
       when(() => mockBox.get('included_paths', defaultValue: any(named: 'defaultValue')))
           .thenReturn(<String>[]);
+      when(() => mockBox.get('custom_paths', defaultValue: any(named: 'defaultValue')))
+          .thenReturn(<String>[]);
       when(() => mockBox.get('min_duration_seconds', defaultValue: 0))
           .thenReturn(0);
 
@@ -42,6 +44,8 @@ void main() {
           .thenReturn(['/storage/emulated/0/WhatsApp/Media']);
       when(() => mockBox.get('included_paths', defaultValue: any(named: 'defaultValue')))
           .thenReturn(['/storage/emulated/0/Music']);
+      when(() => mockBox.get('custom_paths', defaultValue: any(named: 'defaultValue')))
+          .thenReturn(['/storage/emulated/0/Recordings']);
       when(() => mockBox.get('min_duration_seconds', defaultValue: 0))
           .thenReturn(30);
 
@@ -50,6 +54,7 @@ void main() {
       expect(filter.mode, equals(FolderFilterMode.onlySelected));
       expect(filter.excludedPaths, contains('/storage/emulated/0/WhatsApp/Media'));
       expect(filter.includedPaths, contains('/storage/emulated/0/Music'));
+      expect(filter.customPaths, contains('/storage/emulated/0/Recordings'));
       expect(filter.minDurationSeconds, equals(30));
     });
 
@@ -60,6 +65,7 @@ void main() {
         mode: FolderFilterMode.allExceptHidden,
         excludedPaths: {'/Download', '/Ringtones'},
         includedPaths: {'/Music'},
+        customPaths: {'/Recordings'},
         minDurationSeconds: 15,
       );
 
@@ -68,6 +74,7 @@ void main() {
       verify(() => mockBox.put('filter_mode', 'allExceptHidden')).called(1);
       verify(() => mockBox.put('excluded_paths', any(that: containsAll(['/Download', '/Ringtones'])))).called(1);
       verify(() => mockBox.put('included_paths', any(that: containsAll(['/Music'])))).called(1);
+      verify(() => mockBox.put('custom_paths', any(that: containsAll(['/Recordings'])))).called(1);
       verify(() => mockBox.put('min_duration_seconds', 15)).called(1);
     });
   });

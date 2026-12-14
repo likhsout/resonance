@@ -1,8 +1,11 @@
 import 'dart:collection';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:on_audio_query/on_audio_query.dart';
+
+import '../../core/theme/app_theme.dart';
 
 /// An adaptive artwork card that detects the natural aspect ratio of the artwork
 /// (seamlessly handling 16:9, 1:1, or arbitrary ratios) without cropping.
@@ -18,6 +21,10 @@ class AdaptiveArtworkCard extends StatefulWidget {
   final VoidCallback? onTogglePlayPause;
   final ValueChanged<Uint8List?>? onArtworkLoaded;
 
+  /// Draws the coloured glow around the cover. Off for covers that are not
+  /// the current one (e.g. neighbours in a carousel).
+  final bool showGlow;
+
   const AdaptiveArtworkCard({
     super.key,
     required this.trackId,
@@ -29,6 +36,7 @@ class AdaptiveArtworkCard extends StatefulWidget {
     this.initialBytes,
     this.onTogglePlayPause,
     this.onArtworkLoaded,
+    this.showGlow = true,
   });
 
   @override
@@ -37,8 +45,10 @@ class AdaptiveArtworkCard extends StatefulWidget {
 
 class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
   static const int _maxCacheSize = 20;
-  static final LinkedHashMap<int, Uint8List?> _artworkCache = LinkedHashMap<int, Uint8List?>();
-  static final LinkedHashMap<int, double> _ratioCache = LinkedHashMap<int, double>();
+  static final LinkedHashMap<int, Uint8List?> _artworkCache =
+      LinkedHashMap<int, Uint8List?>();
+  static final LinkedHashMap<int, double> _ratioCache =
+      LinkedHashMap<int, double>();
 
   static void _putCache(int id, Uint8List? bytes, double ratio) {
     if (_artworkCache.length >= _maxCacheSize) {
@@ -74,9 +84,30 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
   @override
   void didUpdateWidget(covariant AdaptiveArtworkCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.trackId != widget.trackId || oldWidget.initialBytes != widget.initialBytes) {
+    if (oldWidget.trackId != widget.trackId ||
+        oldWidget.initialBytes != widget.initialBytes) {
       _loadArtwork();
     }
+  }
+
+  Future<double> _readAspectRatio(Uint8List bytes) async {
+    ui.ImmutableBuffer? buffer;
+    ui.ImageDescriptor? descriptor;
+    try {
+      buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final w = descriptor.width;
+      final h = descriptor.height;
+      if (h > 0) {
+        return (w / h).clamp(0.5, 2.4);
+      }
+    } catch (_) {
+      return 1.0;
+    } finally {
+      descriptor?.dispose();
+      buffer?.dispose();
+    }
+    return 1.0;
   }
 
   Future<void> _loadArtwork() async {
@@ -84,18 +115,7 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
 
     if (widget.initialBytes != null) {
       final bytes = widget.initialBytes!;
-      double ratio = 1.0;
-      try {
-        final codec = await ui.instantiateImageCodec(bytes);
-        final frame = await codec.getNextFrame();
-        final w = frame.image.width;
-        final h = frame.image.height;
-        if (h > 0) {
-          ratio = (w / h).clamp(0.5, 2.4);
-        }
-      } catch (_) {
-        ratio = 1.0;
-      }
+      final ratio = await _readAspectRatio(bytes);
       _putCache(trackId, bytes, ratio);
       if (mounted) {
         setState(() {
@@ -140,7 +160,9 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
       );
 
       // Fallback to album artwork if audio query had no embedded track art
-      if ((bytes == null || bytes.isEmpty) && widget.albumId != null && widget.albumId! > 0) {
+      if ((bytes == null || bytes.isEmpty) &&
+          widget.albumId != null &&
+          widget.albumId! > 0) {
         bytes = await audioQuery.queryArtwork(
           widget.albumId!,
           ArtworkType.ALBUM,
@@ -152,17 +174,7 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
 
       double ratio = 1.0;
       if (bytes != null && bytes.isNotEmpty) {
-        try {
-          final codec = await ui.instantiateImageCodec(bytes);
-          final frame = await codec.getNextFrame();
-          final w = frame.image.width;
-          final h = frame.image.height;
-          if (h > 0) {
-            ratio = (w / h).clamp(0.5, 2.4);
-          }
-        } catch (_) {
-          ratio = 1.0;
-        }
+        ratio = await _readAspectRatio(bytes);
       }
 
       _putCache(trackId, bytes, ratio);
@@ -215,7 +227,9 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
     }
 
     final isWidescreen = _aspectRatio >= 1.4; // 16:9 or similar
-    final borderRadius = BorderRadius.circular(isWidescreen ? 24 : 32);
+    final borderRadius = BorderRadius.circular(isWidescreen ? 24 : 28);
+    final semantic = Theme.of(context).extension<AppSemanticColors>();
+    final scrimColor = semantic?.scrim ?? colorScheme.scrim;
 
     return Center(
       child: GestureDetector(
@@ -238,14 +252,29 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
                 height: targetHeight,
                 decoration: BoxDecoration(
                   borderRadius: borderRadius,
+                  // Two layers: a wide glow in the cover's own colour that
+                  // lights the space around it, and a tight dark contact
+                  // shadow that lifts it off the page.
                   boxShadow: [
                     BoxShadow(
                       color: widget.glowColor.withValues(
-                        alpha: widget.isPlaying ? 0.32 : 0.14,
+                        alpha: !widget.showGlow
+                            ? 0.0
+                            : (widget.isPlaying ? 0.38 : 0.20),
                       ),
-                      blurRadius: widget.isPlaying ? 36 : 18,
-                      spreadRadius: widget.isPlaying ? 3 : 0,
-                      offset: Offset(0, widget.isPlaying ? 16 : 8),
+                      blurRadius: widget.isPlaying ? 40 : 24,
+                      spreadRadius: widget.isPlaying ? 0 : -4,
+                      offset: Offset(0, widget.isPlaying ? 18 : 10),
+                    ),
+                    BoxShadow(
+                      color: const Color(0xFF000000).withValues(
+                        alpha: !widget.showGlow
+                            ? 0.0
+                            : (widget.isPlaying ? 0.20 : 0.12),
+                      ),
+                      blurRadius: widget.isPlaying ? 16 : 10,
+                      spreadRadius: -2,
+                      offset: Offset(0, widget.isPlaying ? 8 : 5),
                     ),
                   ],
                 ),
@@ -272,18 +301,14 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
                     height: 68,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.black.withValues(alpha: 0.55),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.2),
-                          blurRadius: 12,
-                        ),
-                      ],
+                      color: scrimColor,
                     ),
                     child: Icon(
-                      widget.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      widget.isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
                       size: 40,
-                      color: Colors.white,
+                      color: colorScheme.onInverseSurface,
                     ),
                   ),
                 ),
@@ -307,9 +332,7 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
         width: width,
         height: height,
         color: colorScheme.surfaceContainerHighest,
-        child: const Center(
-          child: CircularProgressIndicator.adaptive(),
-        ),
+        child: const Center(child: CircularProgressIndicator.adaptive()),
       );
     }
 
@@ -336,11 +359,10 @@ class _AdaptiveArtworkCardState extends State<AdaptiveArtworkCard> {
       );
     }
 
-    return Container(
+    return SizedBox(
       key: ValueKey('art_${widget.trackId}'),
       width: width,
       height: height,
-      color: Colors.black12,
       child: Image.memory(
         _bytes!,
         width: width,

@@ -1,114 +1,102 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../core/design_tokens.dart';
 import '../../core/dynamic_theme_cubit.dart';
+import '../../core/theme/app_theme.dart';
 
-/// BitChord-inspired dynamic ambient artwork mesh backdrop.
+/// Dynamic ambient artwork mesh backdrop.
 ///
-/// Draws a multi-stop blurred radial aurora/mesh gradient derived from the active
-/// track's album art palette, overlaid with a cinematic dark vignette scrim
-/// to maintain crystalline contrast for typography and playback controls.
+/// Draws a multi-stop radial aurora/mesh gradient derived from the active
+/// track's album art palette, overlaid with a scrim vignette to maintain
+/// crystalline contrast for typography and playback controls without expensive
+/// full-screen BackdropFilter blur passes.
 class AmbientMeshBackdrop extends StatelessWidget {
   final Widget child;
 
-  const AmbientMeshBackdrop({
-    super.key,
-    required this.child,
-  });
+  const AmbientMeshBackdrop({super.key, required this.child});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
     return BlocBuilder<DynamicThemeCubit, DynamicThemeState>(
+      buildWhen: (prev, curr) =>
+          prev.artworkColor != curr.artworkColor ||
+          prev.artworkSecondaryColor != curr.artworkSecondaryColor ||
+          prev.seedColor != curr.seedColor ||
+          prev.secondaryColor != curr.secondaryColor,
       builder: (context, themeState) {
-        final primaryColor = themeState.seedColor;
-        final secondaryColor = themeState.secondaryColor ??
+        // The cover's own colours, whatever accent is chosen.
+        final primaryColor = themeState.artworkColor ?? themeState.seedColor;
+        final secondaryColor =
+            themeState.artworkSecondaryColor ??
+            themeState.secondaryColor ??
             HSLColor.fromColor(primaryColor)
                 .withHue((HSLColor.fromColor(primaryColor).hue + 45) % 360)
                 .toColor();
 
-        final baseBgColor = isDark
-            ? const Color(0xFF0A090D)
-            : const Color(0xFFF7F7F9);
+        final baseBgColor = scheme.surface;
+        final scrimBase = scheme.surface;
 
         return Stack(
           fit: StackFit.expand,
           children: [
-            // Deep base surface
             Positioned.fill(
-              child: Container(color: baseBgColor),
-            ),
+              child: RepaintBoundary(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(color: baseBgColor),
+                    TweenAnimationBuilder<Color?>(
+                      tween: ColorTween(begin: primaryColor, end: primaryColor),
+                      duration: AppMotion.chart,
+                      curve: AppMotion.emphasized,
+                      builder: (context, animatedPrimary, _) {
+                        return TweenAnimationBuilder<Color?>(
+                          tween: ColorTween(
+                            begin: secondaryColor,
+                            end: secondaryColor,
+                          ),
+                          duration: AppMotion.chart,
+                          curve: AppMotion.emphasized,
+                          builder: (context, animatedSecondary, _) {
+                            final c1 = (animatedPrimary ?? primaryColor)
+                                .withValues(alpha: isDark ? 0.42 : 0.30);
+                            final c2 = (animatedSecondary ?? secondaryColor)
+                                .withValues(alpha: isDark ? 0.34 : 0.22);
 
-            // Animated Ambient Mesh / Aurora Blooms
-            Positioned.fill(
-              child: TweenAnimationBuilder<Color?>(
-                tween: ColorTween(begin: primaryColor, end: primaryColor),
-                duration: DesignTokens.durationEmphasized,
-                curve: Curves.easeOutCubic,
-                builder: (context, animatedPrimary, _) {
-                  return TweenAnimationBuilder<Color?>(
-                    tween: ColorTween(begin: secondaryColor, end: secondaryColor),
-                    duration: DesignTokens.durationEmphasized,
-                    curve: Curves.easeOutCubic,
-                    builder: (context, animatedSecondary, _) {
-                      final c1 = (animatedPrimary ?? primaryColor).withValues(alpha: isDark ? 0.35 : 0.22);
-                      final c2 = (animatedSecondary ?? secondaryColor).withValues(alpha: isDark ? 0.28 : 0.16);
-
-                      return CustomPaint(
-                        painter: _MeshBackdropPainter(
-                          color1: c1,
-                          color2: c2,
-                          isDark: isDark,
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-
-            // Heavy Frosted Glass Blur Pass for Ultra-Smooth Aurora Blend
-            Positioned.fill(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(
-                  sigmaX: DesignTokens.blurAmbientBackdrop,
-                  sigmaY: DesignTokens.blurAmbientBackdrop,
-                ),
-                child: const SizedBox.expand(),
-              ),
-            ),
-
-            // Scrim Vignette Gradient (Ensures UI & Text Readability)
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: isDark
-                        ? [
-                            Colors.black.withValues(alpha: 0.35),
-                            Colors.black.withValues(alpha: 0.15),
-                            Colors.black.withValues(alpha: 0.55),
-                            Colors.black.withValues(alpha: 0.88),
-                          ]
-                        : [
-                            Colors.white.withValues(alpha: 0.40),
-                            Colors.white.withValues(alpha: 0.10),
-                            Colors.white.withValues(alpha: 0.45),
-                            Colors.white.withValues(alpha: 0.82),
+                            return CustomPaint(
+                              painter: _MeshBackdropPainter(
+                                color1: c1,
+                                color2: c2,
+                                isDark: isDark,
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            scrimBase.withValues(alpha: isDark ? 0.35 : 0.40),
+                            scrimBase.withValues(alpha: isDark ? 0.15 : 0.10),
+                            scrimBase.withValues(alpha: isDark ? 0.55 : 0.45),
+                            scrimBase.withValues(alpha: isDark ? 0.88 : 0.82),
                           ],
-                    stops: const [0.0, 0.30, 0.70, 1.0],
-                  ),
+                          stops: const [0.0, 0.30, 0.70, 1.0],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-
-            // Content
             child,
           ],
         );
@@ -132,41 +120,46 @@ class _MeshBackdropPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0 || size.height <= 0) return;
 
-    // Top-left primary radial bloom
+    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+
     final paint1 = Paint()
       ..shader = RadialGradient(
         center: const Alignment(-0.6, -0.5),
-        radius: 0.9,
-        colors: [
-          color1,
-          color1.withValues(alpha: 0.0),
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint1);
+        radius: 1.05,
+        colors: [color1, color1.withValues(alpha: 0.0)],
+      ).createShader(rect);
+    canvas.drawRect(rect, paint1);
 
-    // Bottom-right secondary radial bloom
     final paint2 = Paint()
       ..shader = RadialGradient(
         center: const Alignment(0.7, 0.4),
-        radius: 0.85,
-        colors: [
-          color2,
-          color2.withValues(alpha: 0.0),
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint2);
+        radius: 0.95,
+        colors: [color2, color2.withValues(alpha: 0.0)],
+      ).createShader(rect);
+    canvas.drawRect(rect, paint2);
 
-    // Center subtle ambient pulse
     final paint3 = Paint()
       ..shader = RadialGradient(
         center: const Alignment(0.0, -0.1),
-        radius: 0.6,
+        radius: 0.75,
         colors: [
           color1.withValues(alpha: color1.a * 0.6),
           color1.withValues(alpha: 0.0),
         ],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint3);
+      ).createShader(rect);
+    canvas.drawRect(rect, paint3);
+
+    // Low, wide glow under the controls so the lower half has depth too.
+    final paint4 = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-0.3, 0.95),
+        radius: 1.0,
+        colors: [
+          color2.withValues(alpha: color2.a * 0.7),
+          color2.withValues(alpha: 0.0),
+        ],
+      ).createShader(rect);
+    canvas.drawRect(rect, paint4);
   }
 
   @override
@@ -176,4 +169,3 @@ class _MeshBackdropPainter extends CustomPainter {
         oldDelegate.isDark != isDark;
   }
 }
-

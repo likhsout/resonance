@@ -1,9 +1,12 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/time_formatter.dart';
 import '../../domain/track.dart';
+import 'expressive/expressive.dart';
 
 /// Material 3 Expressive bottom sheet for viewing audio file technical details and metadata.
 class TrackDetailsSheet extends StatelessWidget {
@@ -12,11 +15,8 @@ class TrackDetailsSheet extends StatelessWidget {
   const TrackDetailsSheet({super.key, required this.track});
 
   static void show(BuildContext context, Track track) {
-    showModalBottomSheet(
+    showExpressiveModalSheet(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => TrackDetailsSheet(track: track),
     );
   }
@@ -31,7 +31,9 @@ class TrackDetailsSheet extends StatelessWidget {
 
   String _getFileSize(String rawPath) {
     try {
-      final path = rawPath.startsWith('file://') ? rawPath.replaceFirst('file://', '') : rawPath;
+      final path = rawPath.startsWith('file://')
+          ? rawPath.replaceFirst('file://', '')
+          : rawPath;
       final file = File(path);
       if (file.existsSync()) {
         final bytes = file.lengthSync();
@@ -49,95 +51,80 @@ class TrackDetailsSheet extends StatelessWidget {
     final extension = _getFileExtension(track.uri);
     final fileSize = _getFileSize(track.uri);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHigh,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
-      child: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 4),
-
-              Row(
-                children: [
-                  Icon(Icons.info_outline_rounded, color: colorScheme.primary, size: 24),
-                  const SizedBox(width: 12),
-                  Text(
-                    'Track Details',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      extension,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colorScheme.onPrimaryContainer,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-
-              _buildDetailItem(
-                context,
-                icon: Icons.title_rounded,
-                label: 'Title',
-                value: track.title,
-              ),
-              _buildDetailItem(
-                context,
-                icon: Icons.person_rounded,
-                label: 'Artist',
-                value: track.artist,
-              ),
-              _buildDetailItem(
-                context,
-                icon: Icons.album_rounded,
-                label: 'Album',
-                value: track.album,
-              ),
-              _buildDetailItem(
-                context,
-                icon: Icons.timer_outlined,
-                label: 'Duration',
-                value: TimeFormatter.formatMs(track.durationMs),
-              ),
-              _buildDetailItem(
-                context,
-                icon: Icons.sd_card_outlined,
-                label: 'File Size',
-                value: fileSize,
-              ),
-              _buildDetailItem(
-                context,
-                icon: Icons.folder_open_rounded,
-                label: 'File Path',
-                value: track.uri,
-                isPath: true,
-              ),
-              const SizedBox(height: 12),
-            ],
+    return ExpressiveSheet(
+      header: Row(
+        children: [
+          ExpressivePolygonBadge(
+            icon: Icons.info_outline_rounded,
+            size: 40,
+            iconSize: 20,
+            backgroundColor: colorScheme.primaryContainer,
+            foregroundColor: colorScheme.onPrimaryContainer,
           ),
-        ),
+          const SizedBox(width: 12),
+          Text('Track Details', style: theme.textTheme.titleLarge),
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(AppShapes.badge * 2),
+            ),
+            child: Text(
+              extension,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colorScheme.onPrimaryContainer,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: ExpressiveGroupedList(
+        elevated: false,
+        items: [
+          _detailItem(
+            context,
+            icon: Icons.title_rounded,
+            label: 'Title',
+            value: track.title,
+          ),
+          _detailItem(
+            context,
+            icon: Icons.person_rounded,
+            label: 'Artist',
+            value: track.artist,
+          ),
+          _detailItem(
+            context,
+            icon: Icons.album_rounded,
+            label: 'Album',
+            value: track.album,
+          ),
+          _detailItem(
+            context,
+            icon: Icons.timer_outlined,
+            label: 'Duration',
+            value: TimeFormatter.formatMs(track.durationMs),
+          ),
+          _detailItem(
+            context,
+            icon: Icons.sd_card_outlined,
+            label: 'File Size',
+            value: fileSize,
+          ),
+          _detailItem(
+            context,
+            icon: Icons.folder_open_rounded,
+            label: 'File Path',
+            value: track.uri,
+            isPath: true,
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildDetailItem(
+  ExpressiveGroupedItem _detailItem(
     BuildContext context, {
     required IconData icon,
     required String label,
@@ -147,8 +134,8 @@ class TrackDetailsSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
+    return ExpressiveGroupedItem(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -168,9 +155,7 @@ class TrackDetailsSheet extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   value,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
+                  style: theme.textTheme.bodyMedium,
                   maxLines: isPath ? 3 : 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -184,7 +169,9 @@ class TrackDetailsSheet extends StatelessWidget {
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: value));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('File path copied to clipboard')),
+                  const SnackBar(
+                    content: Text('File path copied to clipboard'),
+                  ),
                 );
               },
             ),

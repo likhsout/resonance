@@ -40,6 +40,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
         emit(state.copyWith(
           status: LibraryStatus.empty,
           allTracks: [],
+          visibleTracks: [],
           filteredTracks: [],
           folderFilter: activeFilter,
         ));
@@ -47,6 +48,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
         emit(state.copyWith(
           status: LibraryStatus.loaded,
           allTracks: tracks,
+          visibleTracks: _visible(tracks, activeFilter),
           folderFilter: activeFilter,
           filteredTracks: _applyFiltersAndSort(
             tracks,
@@ -79,6 +81,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
       emit(state.copyWith(
         status: tracks.isEmpty ? LibraryStatus.empty : LibraryStatus.loaded,
         allTracks: tracks,
+        visibleTracks: _visible(tracks, state.folderFilter),
         filteredTracks: _applyFiltersAndSort(
           tracks,
           state.activeCategory,
@@ -152,6 +155,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     _folderRulesRepository?.saveFolderFilter(event.filter);
     emit(state.copyWith(
       folderFilter: event.filter,
+      visibleTracks: _visible(state.allTracks, event.filter),
       filteredTracks: _applyFiltersAndSort(
         state.allTracks,
         state.activeCategory,
@@ -176,6 +180,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
 
     emit(state.copyWith(
       allTracks: updatedTracks,
+      visibleTracks: _visible(updatedTracks, state.folderFilter),
       filteredTracks: _applyFiltersAndSort(
         updatedTracks,
         state.activeCategory,
@@ -185,6 +190,10 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
       ),
     ));
   }
+
+  List<Track> _visible(List<Track> tracks, FolderFilter filter) => tracks
+      .where((t) => filter.isTrackAllowed(t.uri, t.durationMs))
+      .toList();
 
   List<Track> _applyFiltersAndSort(
     List<Track> tracks,

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resonance/presentation/widgets/expressive_play_pause_button.dart';
-import 'package:resonance/presentation/widgets/squiggly_seek_bar.dart';
+import 'package:resonance/presentation/widgets/fluid_seek_bar.dart';
 import 'package:resonance/presentation/widgets/vinyl_turntable_widget.dart';
 
 void main() {
   group('Expressive Widgets Tests', () {
-    testWidgets('SquigglySeekBar renders formatted time and tracks dragging',
+    testWidgets('FluidSeekBar shows times and seeks where it is tapped',
         (WidgetTester tester) async {
       Duration? soughtDuration;
 
@@ -16,13 +16,11 @@ void main() {
             body: Center(
               child: SizedBox(
                 width: 320,
-                child: SquigglySeekBar(
+                child: FluidSeekBar(
                   positionMs: 65000,
                   durationMs: 180000,
                   isPlaying: false,
-                  onSeek: (dur) {
-                    soughtDuration = dur;
-                  },
+                  onSeek: (dur) => soughtDuration = dur,
                 ),
               ),
             ),
@@ -30,18 +28,43 @@ void main() {
         ),
       );
 
-      // Verify elapsed and total time text
       expect(find.text('1:05'), findsOneWidget);
       expect(find.text('3:00'), findsOneWidget);
 
-      // Tap on seek bar to scrub
-      final gestureFinder = find.byType(GestureDetector);
-      expect(gestureFinder, findsWidgets);
-
-      await tester.tap(gestureFinder.first);
+      // Tap three quarters of the way along the track.
+      final bar = find.byType(FluidSeekBar);
+      final rect = tester.getRect(bar);
+      await tester.tapAt(Offset(rect.left + rect.width * 0.75, rect.top + 22));
       await tester.pumpAndSettle();
 
       expect(soughtDuration, isNotNull);
+      expect(soughtDuration!.inMilliseconds, closeTo(135000, 2000));
+    });
+
+    testWidgets('FluidSeekBar handle glides between position updates',
+        (WidgetTester tester) async {
+      Widget bar(int pos) => MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 300,
+                child: FluidSeekBar(
+                  positionMs: pos,
+                  durationMs: 100000,
+                  isPlaying: true,
+                  onSeek: (_) {},
+                ),
+              ),
+            ),
+          );
+
+      await tester.pumpWidget(bar(10000));
+      // While playing the bar keeps repainting on its own (no new position
+      // reports): it must not throw or need a rebuild to move.
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpWidget(bar(11000));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('ExpressivePlayPauseButton responds to tap callback',

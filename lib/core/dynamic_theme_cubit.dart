@@ -13,12 +13,19 @@ class DynamicThemeState extends Equatable {
   final bool isArtworkDominant;
   final String accentColorKey;
 
+  /// Main and secondary colours of the current cover. Kept whatever the
+  /// accent, so the player background can always follow the artwork.
+  final Color? artworkColor;
+  final Color? artworkSecondaryColor;
+
   const DynamicThemeState({
     required this.seedColor,
     this.secondaryColor,
     this.themeMode = ThemeMode.dark,
     this.isArtworkDominant = false,
     this.accentColorKey = AppAccents.dynamicKey,
+    this.artworkColor,
+    this.artworkSecondaryColor,
   });
 
   bool get isDynamic => accentColorKey == AppAccents.dynamicKey;
@@ -29,6 +36,9 @@ class DynamicThemeState extends Equatable {
     ThemeMode? themeMode,
     bool? isArtworkDominant,
     String? accentColorKey,
+    Color? artworkColor,
+    Color? artworkSecondaryColor,
+    bool clearArtworkColors = false,
   }) {
     return DynamicThemeState(
       seedColor: seedColor ?? this.seedColor,
@@ -36,11 +46,25 @@ class DynamicThemeState extends Equatable {
       themeMode: themeMode ?? this.themeMode,
       isArtworkDominant: isArtworkDominant ?? this.isArtworkDominant,
       accentColorKey: accentColorKey ?? this.accentColorKey,
+      artworkColor: clearArtworkColors
+          ? null
+          : artworkColor ?? this.artworkColor,
+      artworkSecondaryColor: clearArtworkColors
+          ? null
+          : artworkSecondaryColor ?? this.artworkSecondaryColor,
     );
   }
 
   @override
-  List<Object?> get props => [seedColor, secondaryColor, themeMode, isArtworkDominant, accentColorKey];
+  List<Object?> get props => [
+    seedColor,
+    secondaryColor,
+    themeMode,
+    isArtworkDominant,
+    accentColorKey,
+    artworkColor,
+    artworkSecondaryColor,
+  ];
 }
 
 class DynamicThemeCubit extends Cubit<DynamicThemeState> {
@@ -73,6 +97,9 @@ class DynamicThemeCubit extends Cubit<DynamicThemeState> {
     }
   }
 
+  /// Wallpaper colour from the system, if the device reports one.
+  Color? get wallpaperSeed => _wallpaperSeed;
+
   /// Caches the system wallpaper seed without triggering a state emission.
   /// Safe to call during widget build cycles (e.g. inside DynamicColorBuilder).
   void cacheWallpaperSeed(Color? color) {
@@ -92,26 +119,24 @@ class DynamicThemeCubit extends Cubit<DynamicThemeState> {
     emit(state.copyWith(themeMode: mode));
   }
 
-  /// Extracts dominant color from album artwork bytes when in dynamic mode.
+  /// Reads the cover's colours. They always drive the player background;
+  /// they become the app accent only when the accent is set to dynamic.
   Future<void> updateFromArtworkBytes(Uint8List? bytes) async {
     _lastArtworkBytes = bytes;
 
-    // If user selected a custom accent (e.g. Blue, Emerald), respect their choice!
-    if (!state.isDynamic) {
-      return;
-    }
-
     if (bytes == null || bytes.isEmpty) {
-      resetToDefaultOrWallpaper();
+      emit(state.copyWith(clearArtworkColors: true));
+      if (state.isDynamic) resetToDefaultOrWallpaper();
       return;
     }
 
     try {
-      final imageProvider = MemoryImage(bytes);
       final palette = await PaletteGenerator.fromImageProvider(
-        imageProvider,
+        MemoryImage(bytes),
         maximumColorCount: 16,
       );
+      // A newer cover arrived while this one was being read.
+      if (!identical(bytes, _lastArtworkBytes)) return;
 
       final dominantColor = palette.vibrantColor?.color ??
           palette.dominantColor?.color ??
@@ -121,17 +146,30 @@ class DynamicThemeCubit extends Cubit<DynamicThemeState> {
           palette.mutedColor?.color ??
           palette.lightVibrantColor?.color;
 
-      if (dominantColor != null) {
+      if (dominantColor == null) {
+        emit(state.copyWith(clearArtworkColors: true));
+        if (state.isDynamic) resetToDefaultOrWallpaper();
+        return;
+      }
+
+      if (state.isDynamic) {
         emit(state.copyWith(
           seedColor: dominantColor,
           secondaryColor: secondary ?? dominantColor,
           isArtworkDominant: true,
+          artworkColor: dominantColor,
+          artworkSecondaryColor: secondary ?? dominantColor,
         ));
       } else {
-        resetToDefaultOrWallpaper();
+        // Respect the chosen accent; only remember the cover colours.
+        emit(state.copyWith(
+          artworkColor: dominantColor,
+          artworkSecondaryColor: secondary ?? dominantColor,
+        ));
       }
     } catch (_) {
-      resetToDefaultOrWallpaper();
+      emit(state.copyWith(clearArtworkColors: true));
+      if (state.isDynamic) resetToDefaultOrWallpaper();
     }
   }
 

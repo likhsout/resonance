@@ -7,6 +7,7 @@ import '../data/audio_query_data_source.dart';
 import '../data/audio_repository_impl.dart';
 import '../data/folder_rules_repository_impl.dart';
 import '../data/lyrics_service.dart';
+import '../data/media_session_service.dart';
 import '../data/playback_position_repository_impl.dart';
 import '../data/playlist_repository_impl.dart';
 import '../data/settings_repository_impl.dart';
@@ -39,6 +40,7 @@ Future<void> initInjection() async {
   // Services & Repositories
   sl.registerLazySingleton<AudioEngineService>(() => AudioEngineServiceImpl());
   sl.registerLazySingleton<LyricsService>(() => const LyricsService());
+  sl.registerLazySingleton<MediaSessionService>(() => MediaSessionServiceImpl());
   sl.registerLazySingleton<AudioQueryDataSource>(
     () => AudioQueryDataSourceImpl(sl<OnAudioQuery>()),
   );
@@ -71,6 +73,9 @@ Future<void> initInjection() async {
       sl<AudioEngineService>(),
       sl<PlaybackPositionRepository>(),
       sl<AudioRepository>(),
+      null,
+      sl<SettingsRepository>(),
+      sl<MediaSessionService>(),
     ),
   );
   sl.registerLazySingleton<SettingsBloc>(

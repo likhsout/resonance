@@ -9,9 +9,13 @@
 
 
 # Media & Audio Services
+-keep class com.resonance.player.resonance.** { *; }
 -keep class com.ryanheise.audioservice.** { *; }
+-keep class com.ryanheise.audio_session.** { *; }
 -keep class com.ryanheise.just_audio.** { *; }
 -keep class com.lucasjosino.on_audio_query.** { *; }
+-keep class com.github.dart_lang.jni.** { *; }
+-keep class com.tekartik.sqflite.** { *; }
 
 # Flutter Plugins (Permissions, Dynamic Color, Path Provider)
 -keep class com.baseflow.permissionhandler.** { *; }

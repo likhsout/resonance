@@ -14,10 +14,27 @@ class PlayTrackRequested extends PlayerEvent {
   final Track track;
   final List<Track>? queue;
 
-  const PlayTrackRequested(this.track, {this.queue});
+  /// Exact slot in the queue to play. Needed when the same track appears
+  /// more than once, where looking it up by id would be ambiguous.
+  final int? queueIndex;
+
+  /// Start position overriding the saved-position heuristic (session restore).
+  final int? startPositionMs;
+
+  /// Where a new [queue] came from ("Recently added", an artist, a folder),
+  /// shown as "Playing from". Ignored when [queue] is null.
+  final String? source;
+
+  const PlayTrackRequested(
+    this.track, {
+    this.queue,
+    this.queueIndex,
+    this.startPositionMs,
+    this.source,
+  });
 
   @override
-  List<Object?> get props => [track, queue];
+  List<Object?> get props => [track, queue, queueIndex, startPositionMs, source];
 }
 
 class TogglePlayPauseRequested extends PlayerEvent {

@@ -1,5 +1,7 @@
-import 'package:expressive_m3/expressive_m3.dart';
 import 'package:flutter/material.dart';
+
+import '../../core/theme/app_theme.dart';
+import 'expressive/expressive_pressable.dart';
 
 class ExpressiveFilterChip extends StatelessWidget {
   final String label;
@@ -22,45 +24,33 @@ class ExpressiveFilterChip extends StatelessWidget {
 
     final bg = isSelected
         ? colorScheme.secondaryContainer
-        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
+        : AppColors.cardColor(colorScheme);
 
     final fg = isSelected
         ? colorScheme.onSecondaryContainer
         : colorScheme.onSurfaceVariant;
 
-    return PressableScale(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onSelected,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: isSelected ? Colors.transparent : colorScheme.outlineVariant,
-              width: 1,
+    return ExpressivePressable(
+      borderRadius: BorderRadius.circular(AppShapes.row),
+      elevated: !isSelected,
+      color: bg,
+      onTap: onSelected,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 16, color: fg),
+            const SizedBox(width: 6),
+          ],
+          Text(
+            label,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: fg,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 16, color: fg),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                label,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: fg,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }

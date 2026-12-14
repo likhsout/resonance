@@ -1,4 +1,5 @@
 import 'package:hive/hive.dart';
+
 import '../domain/settings_repository.dart';
 
 class SettingsRepositoryImpl implements SettingsRepository {
@@ -13,6 +14,8 @@ class SettingsRepositoryImpl implements SettingsRepository {
   static const _keyProgressBarStyle = 'progressbar_style';
   static const _keyStereoBalance = 'stereo_balance';
   static const _keyReplayGain = 'replaygain_enabled';
+  static const _keyStatsOverlay = 'stats_overlay';
+  static const _keyResumeMinDuration = 'resume_min_duration_min';
 
   SettingsRepositoryImpl(this._box);
 
@@ -23,6 +26,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
     return switch (modeStr) {
       'light' => DomainThemeMode.light,
       'dark' => DomainThemeMode.dark,
+      'system' => DomainThemeMode.system,
       _ => DomainThemeMode.dark,
     };
   }
@@ -125,5 +129,27 @@ class SettingsRepositoryImpl implements SettingsRepository {
   @override
   Future<void> saveReplayGainEnabled(bool enabled) async {
     await _box.put(_keyReplayGain, enabled);
+  }
+
+  @override
+  Future<bool> getStatsOverlayEnabled() async {
+    final val = _box.get(_keyStatsOverlay, defaultValue: false);
+    return val is bool ? val : false;
+  }
+
+  @override
+  Future<void> saveStatsOverlayEnabled(bool enabled) async {
+    await _box.put(_keyStatsOverlay, enabled);
+  }
+
+  @override
+  Future<int> getResumeMinDurationMin() async {
+    final val = _box.get(_keyResumeMinDuration, defaultValue: 0);
+    return val is int && val >= 0 ? val : 0;
+  }
+
+  @override
+  Future<void> saveResumeMinDurationMin(int minutes) async {
+    await _box.put(_keyResumeMinDuration, minutes < 0 ? 0 : minutes);
   }
 }

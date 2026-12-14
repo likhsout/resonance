@@ -70,6 +70,26 @@ class PermissionHelper {
     return true;
   }
 
+  static bool _notificationPermissionAsked = false;
+
+  /// Asks once per app run for permission to show the playback notification
+  /// (Android 13+). Without it the lock-screen and notification controls stay
+  /// hidden. Call when playback starts, so the request has clear context.
+  static Future<void> ensureNotificationPermission() async {
+    if (_notificationPermissionAsked || !Platform.isAndroid) return;
+    _notificationPermissionAsked = true;
+    try {
+      final sdk = await getAndroidSdkInt();
+      if (sdk < 33) return;
+      final status = await Permission.notification.status;
+      if (status.isDenied) {
+        await Permission.notification.request();
+      }
+    } catch (e) {
+      debugPrint('[PermissionHelper] notification permission error: $e');
+    }
+  }
+
   /// Requests storage/media audio permission according to platform and API level.
   ///
   /// MUST only be invoked from user interactions (e.g. tapping "Grant Access"),

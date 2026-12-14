@@ -21,4 +21,13 @@ abstract class SettingsRepository {
   Future<void> saveStereoBalance(double balance);
   Future<bool> getReplayGainEnabled();
   Future<void> saveReplayGainEnabled(bool enabled);
+
+  /// Whether the live "Stats for nerds" panel is shown on Now Playing.
+  Future<bool> getStatsOverlayEnabled();
+  Future<void> saveStatsOverlayEnabled(bool enabled);
+
+  /// Tracks shorter than this many minutes never resume from a saved
+  /// position. 0 means every track is remembered.
+  Future<int> getResumeMinDurationMin();
+  Future<void> saveResumeMinDurationMin(int minutes);
 }

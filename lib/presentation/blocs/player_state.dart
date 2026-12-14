@@ -17,6 +17,10 @@ class PlayerState extends Equatable {
   final double playbackSpeed;
   final String? errorMessage;
 
+  /// Where the current queue came from, for "Playing from". Null when
+  /// unknown, in which case the player shows the album instead.
+  final String? queueSource;
+
   const PlayerState({
     this.status = PlaybackStatus.idle,
     this.currentTrack,
@@ -30,6 +34,7 @@ class PlayerState extends Equatable {
     this.loopPointBMs,
     this.playbackSpeed = 1.0,
     this.errorMessage,
+    this.queueSource,
   });
 
   List<Track> get trackQueue => queue.map((e) => e.track).toList();
@@ -60,6 +65,8 @@ class PlayerState extends Equatable {
     double? playbackSpeed,
     String? errorMessage,
     bool clearError = false,
+    String? queueSource,
+    bool clearQueueSource = false,
   }) {
     return PlayerState(
       status: status ?? this.status,
@@ -74,6 +81,9 @@ class PlayerState extends Equatable {
       loopPointBMs: clearLoop ? null : (loopPointBMs ?? this.loopPointBMs),
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      queueSource: clearQueueSource
+          ? null
+          : (queueSource ?? this.queueSource),
     );
   }
 
@@ -91,5 +101,6 @@ class PlayerState extends Equatable {
         loopPointBMs,
         playbackSpeed,
         errorMessage,
+        queueSource,
       ];
 }

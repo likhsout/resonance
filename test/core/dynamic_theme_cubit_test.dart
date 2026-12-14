@@ -74,5 +74,27 @@ void main() {
       cubit.resetToDefaultOrWallpaper();
       expect(cubit.state.seedColor, wallpaperColor);
     });
+
+    test('a missing cover clears its colours and keeps a chosen accent', () async {
+      final cubit = DynamicThemeCubit();
+      cubit.setAccentKey('blue');
+      await cubit.updateFromArtworkBytes(null);
+      expect(cubit.state.artworkColor, isNull);
+      expect(cubit.state.accentColorKey, 'blue');
+      expect(cubit.state.seedColor, const Color(0xFF0061A4));
+    });
+
+    test('copyWith keeps cover colours unless told to clear them', () {
+      const base = DynamicThemeState(
+        seedColor: Colors.red,
+        artworkColor: Colors.green,
+        artworkSecondaryColor: Colors.blue,
+      );
+      expect(base.copyWith(themeMode: ThemeMode.light).artworkColor,
+          Colors.green);
+      final cleared = base.copyWith(clearArtworkColors: true);
+      expect(cleared.artworkColor, isNull);
+      expect(cleared.artworkSecondaryColor, isNull);
+    });
   });
 }

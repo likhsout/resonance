@@ -1,51 +1,50 @@
 import 'package:flutter/material.dart';
 
-/// Centralized Material 3 Expressive Design Tokens for Resonance.
+import 'theme/app_motion.dart';
+import 'theme/app_shapes.dart';
+
+/// Compatibility wrapper delegating to [AppShapes] and [AppMotion].
 abstract final class DesignTokens {
   // Spacing
-  static const double space4 = 4.0;
-  static const double space8 = 8.0;
-  static const double space12 = 12.0;
-  static const double space16 = 16.0;
-  static const double space24 = 24.0;
-  static const double space32 = 32.0;
+  static const double space4 = AppShapes.space4;
+  static const double space8 = AppShapes.space8;
+  static const double space12 = AppShapes.space12;
+  static const double space16 = AppShapes.space16;
+  static const double space24 = AppShapes.space24;
+  static const double space32 = AppShapes.space32;
 
   // Radii
-  static const double radiusListArtwork = 14.0;
-  static const double radiusCard = 28.0;
-  static const double radiusGroupedOuter = 28.0;
-  static const double radiusGroupedInner = 8.0;
-  static const double radiusSheetTop = 32.0;
-  static const double radiusFullArtwork = 26.0;
-  static const double radiusMiniPlayer = 28.0;
-  static const double radiusPill = 28.0;
-  static const double radiusBadge = 6.0;
+  static const double radiusListArtwork = AppShapes.artwork;
+  static const double radiusCard = AppShapes.hero;
+  static const double radiusGroupedOuter = AppShapes.groupedOuter;
+  static const double radiusGroupedInner = AppShapes.groupedInner;
+  static const double radiusSheetTop = AppShapes.sheetTop;
+  static const double radiusFullArtwork = AppShapes.fullArtwork;
+  static const double radiusMiniPlayer = AppShapes.miniPlayer;
+  static const double radiusPill = AppShapes.pill;
+  static const double radiusBadge = AppShapes.badge;
 
-  // Mini Player Dimensions (BitChord Floating Pill)
-  static const double miniPlayerHeight = 62.0;
-  static const double miniPlayerMarginHorizontal = 12.0;
-  static const double miniPlayerMarginBottom = 10.0;
-  static const double miniPlayerArtworkSize = 44.0;
+  // Mini Player Dimensions
+  static const double miniPlayerHeight = AppShapes.miniPlayerHeight;
+  static const double miniPlayerMarginHorizontal =
+      AppShapes.miniPlayerMarginHorizontal;
+  static const double miniPlayerMarginBottom = AppShapes.miniPlayerMarginBottom;
+  static const double miniPlayerArtworkSize = AppShapes.miniPlayerArtworkSize;
 
   // Frosted Glass Blur Strengths
-  static const double blurFrostedGlass = 24.0;
-  static const double blurAmbientBackdrop = 36.0;
+  static const double blurFrostedGlass = AppShapes.blurFrostedGlass;
+  static const double blurAmbientBackdrop = AppShapes.blurAmbientBackdrop;
 
   // Touch Target
-  static const double minTouchTarget = 48.0;
+  static const double minTouchTarget = AppShapes.minTouchTarget;
 
   // Durations
-  static const Duration durationQuick = Duration(milliseconds: 180);
-  static const Duration durationStandard = Duration(milliseconds: 320);
-  static const Duration durationEmphasized = Duration(milliseconds: 500);
+  static const Duration durationQuick = AppMotion.quick;
+  static const Duration durationStandard = AppMotion.medium;
+  static const Duration durationEmphasized = AppMotion.chart;
 
   // Motion physics
-  static const SpringDescription spring = SpringDescription(
-    mass: 1.0,
-    stiffness: 380.0,
-    damping: 32.0,
-  );
-
-  static const Curve curveEmphasized = Curves.easeOutCubic;
-  static const Curve curveStandard = Curves.easeInOutCubic;
+  static const SpringDescription spring = AppMotion.spring;
+  static const Curve curveEmphasized = AppMotion.emphasized;
+  static const Curve curveStandard = AppMotion.standard;
 }

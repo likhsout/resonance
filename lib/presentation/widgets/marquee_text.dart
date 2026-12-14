@@ -24,7 +24,7 @@ class MarqueeText extends StatefulWidget {
   State<MarqueeText> createState() => _MarqueeTextState();
 }
 
-class _MarqueeTextState extends State<MarqueeText> with SingleTickerProviderStateMixin {
+class _MarqueeTextState extends State<MarqueeText> {
   late final ScrollController _scrollController = ScrollController();
   bool _isScrolling = false;
   double _maxScrollExtent = 0.0;
@@ -36,11 +36,25 @@ class _MarqueeTextState extends State<MarqueeText> with SingleTickerProviderStat
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _checkAndStartScroll(),
+      );
+    } else {
+      _stopScroll();
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant MarqueeText oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.text != widget.text) {
       _stopScroll();
-      WidgetsBinding.instance.addPostFrameCallback((_) => _checkAndStartScroll());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _checkAndStartScroll(),
+      );
     }
   }
 
@@ -59,7 +73,11 @@ class _MarqueeTextState extends State<MarqueeText> with SingleTickerProviderStat
   }
 
   Future<void> _checkAndStartScroll() async {
-    if (!mounted || !_scrollController.hasClients) return;
+    if (!mounted ||
+        !_scrollController.hasClients ||
+        !TickerMode.valuesOf(context).enabled) {
+      return;
+    }
 
     _maxScrollExtent = _scrollController.position.maxScrollExtent;
     if (_maxScrollExtent > 4.0 && !_isScrolling) {
@@ -73,7 +91,8 @@ class _MarqueeTextState extends State<MarqueeText> with SingleTickerProviderStat
       await Future.delayed(widget.pauseDuration);
       if (!mounted || !_isScrolling || !_scrollController.hasClients) break;
 
-      final durationMs = ((_maxScrollExtent / widget.pixelsPerSecond) * 1000).round();
+      final durationMs = ((_maxScrollExtent / widget.pixelsPerSecond) * 1000)
+          .round();
       await _scrollController.animateTo(
         _maxScrollExtent,
         duration: Duration(milliseconds: durationMs),
@@ -128,27 +147,39 @@ class _MarqueeTextState extends State<MarqueeText> with SingleTickerProviderStat
         );
 
         if (widget.fadeWidth > 0) {
-          scrollable = ShaderMask(
-            shaderCallback: (rect) {
-              return LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: const [
-                  Colors.transparent,
-                  Colors.black,
-                  Colors.black,
-                  Colors.transparent,
-                ],
-                stops: [
-                  0.0,
-                  (widget.fadeWidth / rect.width).clamp(0.01, 0.15),
-                  (1.0 - (widget.fadeWidth / rect.width)).clamp(0.85, 0.99),
-                  1.0,
-                ],
-              ).createShader(rect);
+          final child = scrollable;
+          // Each edge fades only where text is actually hidden past it, so
+          // the first letter is never faded while the title is at rest.
+          scrollable = AnimatedBuilder(
+            animation: _scrollController,
+            builder: (context, _) {
+              var offset = 0.0;
+              var max = textPainter.width - constraints.maxWidth;
+              if (_scrollController.hasClients &&
+                  _scrollController.position.hasContentDimensions) {
+                offset = _scrollController.offset;
+                max = _scrollController.position.maxScrollExtent;
+              }
+              final fade = widget.fadeWidth;
+              final left = (offset / fade).clamp(0.0, 1.0);
+              final right = ((max - offset) / fade).clamp(0.0, 1.0);
+              return ShaderMask(
+                shaderCallback: (rect) {
+                  final edge = (fade / rect.width).clamp(0.01, 0.15);
+                  return LinearGradient(
+                    colors: [
+                      Colors.black.withValues(alpha: 1 - left),
+                      Colors.black,
+                      Colors.black,
+                      Colors.black.withValues(alpha: 1 - right),
+                    ],
+                    stops: [0.0, edge, 1.0 - edge, 1.0],
+                  ).createShader(rect);
+                },
+                blendMode: BlendMode.dstIn,
+                child: child,
+              );
             },
-            blendMode: BlendMode.dstIn,
-            child: scrollable,
           );
         }
 

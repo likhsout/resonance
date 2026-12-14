@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../domain/settings_repository.dart';
 import 'settings_event.dart';
 import 'settings_state.dart';
@@ -18,6 +20,33 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     on<ChangeProgressBarStyleEvent>(_onChangeProgressBarStyle);
     on<ChangeStereoBalanceEvent>(_onChangeStereoBalance);
     on<ToggleReplayGainEvent>(_onToggleReplayGain);
+    on<ToggleStatsOverlayEvent>(_onToggleStatsOverlay);
+    on<ChangeResumeMinDurationEvent>(_onChangeResumeMinDuration);
+  }
+
+  Future<void> _onToggleStatsOverlay(
+    ToggleStatsOverlayEvent event,
+    Emitter<SettingsState> emit,
+  ) async {
+    emit(state.copyWith(statsOverlayEnabled: event.enabled));
+    try {
+      await _repository.saveStatsOverlayEnabled(event.enabled);
+    } catch (e) {
+      debugPrint('SettingsBloc: failed to save stats overlay: $e');
+    }
+  }
+
+  Future<void> _onChangeResumeMinDuration(
+    ChangeResumeMinDurationEvent event,
+    Emitter<SettingsState> emit,
+  ) async {
+    final minutes = event.minutes < 0 ? 0 : event.minutes;
+    emit(state.copyWith(resumeMinDurationMin: minutes));
+    try {
+      await _repository.saveResumeMinDurationMin(minutes);
+    } catch (e) {
+      debugPrint('SettingsBloc: failed to save resume threshold: $e');
+    }
   }
 
   Future<void> _onLoadSettings(
@@ -35,24 +64,39 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       final balance = await _repository.getStereoBalance();
       final replayGain = await _repository.getReplayGainEnabled();
 
+      // Newer settings load on their own so an older store (or a test
+      // double that doesn't know them) keeps the defaults.
+      var statsOverlay = false;
+      var resumeMin = 0;
+      try {
+        statsOverlay = await _repository.getStatsOverlayEnabled();
+        resumeMin = await _repository.getResumeMinDurationMin();
+      } catch (e) {
+        debugPrint('SettingsBloc: newer settings unavailable: $e');
+      }
+
       final themeMode = switch (domainMode) {
         DomainThemeMode.light => ThemeMode.light,
         DomainThemeMode.dark => ThemeMode.dark,
         DomainThemeMode.system => ThemeMode.system,
       };
 
-      emit(state.copyWith(
-        themeMode: themeMode,
-        keepPositionEnabled: keep,
-        accentColorKey: accentKey,
-        filterShortAudio: filter,
-        amoledDark: amoled,
-        crossfadeSec: crossfade,
-        progressBarStyle: progressStyle,
-        stereoBalance: balance,
-        replayGainEnabled: replayGain,
-        isLoaded: true,
-      ));
+      emit(
+        state.copyWith(
+          themeMode: themeMode,
+          keepPositionEnabled: keep,
+          accentColorKey: accentKey,
+          filterShortAudio: filter,
+          amoledDark: amoled,
+          crossfadeSec: crossfade,
+          progressBarStyle: progressStyle,
+          stereoBalance: balance,
+          replayGainEnabled: replayGain,
+          statsOverlayEnabled: statsOverlay,
+          resumeMinDurationMin: resumeMin,
+          isLoaded: true,
+        ),
+      );
     } catch (_) {
       emit(state.copyWith(isLoaded: true));
     }

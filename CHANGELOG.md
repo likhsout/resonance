@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to **Resonance** are documented in this file.
+
+## [1.1.0+2] - 2026-12-14
+
+### Added
+- **Material 3 Expressive Redesign**: Unified design system (`lib/core/theme/`) with `Outfit` variable font, tabular figures, dynamic wallpaper + album-art theming, tonal surface ladders, `FloatingNavDock`, `ExpressiveSheet`, `ExpressiveGroupedList`, `ExpressivePressable`, and `ExpressiveEntrance` staggered animations.
+- **Now Playing `PageView` Artwork Carousel**: 1:1 horizontal swipe physics with pre-decoded neighbor covers (`allowImplicitScrolling`), ambient glow without clipped borders, and `FluidSeekBar`.
+- **Custom Playback Speed (`0.25x – 4.00x`)**: Added `±0.05x` fine steppers, inline numeric custom input, and quick access from Audio Settings.
+- **Custom Sleep Timer (`1–240 min`)**: Added expandable custom timer with slider, `±5 min` steppers, numeric input, and live `+5 min` / `+15 min` extension chips.
+- **Live "Stats for Nerds" Overlay**: Added an on/off toggle in Now Playing **Track Options** displaying live codec, lossless/lossy badge, estimated bitrate, file size, playback speed, time, and queue position.
+- **Remember Playback Position Threshold**: Added `Only remember long tracks` (`Any length`, `> 5 min`, `> 10 min`, `> 15 min`, `> 30 min`) in Audio & Playback settings.
+- **About Page Developer & Source Info**: Renamed `About & Privacy` to `About` and added `@likhsout` GitHub profile and `github.com/likhsout/resonance` repository info with offline-safe copy-to-clipboard.
+- **Android Media Session & Release Hardening**: Added `MediaSessionService`, monochrome notification icon, R8/ProGuard rules, and `res/raw/keep.xml`.
+
+### Changed
+- Flattened button styling (`BouncyControlPill`, `ExpressivePlayPauseButton`, Home scallop/cover buttons) to authentic Material 3 Expressive tonal surfaces.
+- Miniplayer swipe transitions use sequential non-overlapping fade-through with clipped drag bounds.
+- Swiping Resonance out of Recent apps stops playback, clears the media notification, and stops `AudioService` (`android:stopWithTask="true"` + `onTaskRemoved()`).
+
+### Fixed
+- Eliminated frame-0 miniplayer expansion jitter by pre-mounting `NowPlayingPage` offstage with `TickerMode`.
+- Fixed native `ui.Image` decode leaks in `AdaptiveArtworkCard` by reading encoded image header dimensions only.
+- Fixed clipped rectangular border around Now Playing album art caused by `PageView` bounds clipping the ambient glow.
+- Fixed dark-mode semantic color contrast (WCAG AA) and light-mode status bar icon contrast over Now Playing.
+
+## [1.0.0+1] - Initial Release
+- 100% offline local music player built with Flutter, BLoC, Hive, and Clean Architecture.

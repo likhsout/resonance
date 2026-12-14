@@ -1,10 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import '../../../core/design_tokens.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../widgets/expressive/expressive.dart';
 
-/// Material 3 Expressive About & Privacy Invariants Page.
+/// Material 3 Expressive About Page.
 class AboutSettingsPage extends StatelessWidget {
   const AboutSettingsPage({super.key});
+
+  static const String _developerHandle = '@likhsout';
+  static const String _githubProfileUrl = 'https://github.com/likhsout';
+  static const String _repoDisplay = 'github.com/likhsout/resonance';
+  static const String _repoUrl = 'https://github.com/likhsout/resonance';
+
+  void _copyLink(BuildContext context, String label, String url) {
+    HapticFeedback.selectionClick();
+    Clipboard.setData(ClipboardData(text: url));
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('$label copied: $url')));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -12,197 +27,227 @@ class AboutSettingsPage extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('About & Privacy'),
-        centerTitle: false,
-      ),
+      appBar: AppBar(title: const Text('About'), centerTitle: false),
       body: ListView(
         padding: const EdgeInsets.symmetric(
-          vertical: DesignTokens.space12,
-          horizontal: DesignTokens.space16,
+          vertical: AppShapes.space12,
+          horizontal: AppShapes.space16,
         ),
         children: [
           // App Hero Card
-          Card(
-            elevation: 0,
-            color: colorScheme.surfaceContainerLow,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(DesignTokens.radiusGroupedOuter),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.cardColor(colorScheme),
+              borderRadius: BorderRadius.circular(AppShapes.hero),
+              boxShadow: AppDepth.cardShadow(
+                colorScheme.brightness,
+                tint: colorScheme.primary,
+              ),
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(DesignTokens.space24),
-              child: Column(
-                children: [
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: colorScheme.primary.withValues(alpha: 0.25),
-                          blurRadius: 18,
-                          offset: const Offset(0, 6),
+            padding: const EdgeInsets.all(AppShapes.space24),
+            child: Column(
+              children: [
+                ExpressivePolygonBadge(
+                  icon: Icons.music_note_rounded,
+                  size: 72,
+                  iconSize: 36,
+                  backgroundColor: colorScheme.primaryContainer,
+                  foregroundColor: colorScheme.onPrimaryContainer,
+                ),
+                const SizedBox(height: AppShapes.space16),
+                Text('Resonance', style: theme.textTheme.headlineSmall),
+                const SizedBox(height: 4),
+                Text(
+                  'Version 1.1.0 (Release Build)',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppShapes.space16),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(AppShapes.pill),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.verified_user_rounded,
+                        color: colorScheme.onSecondaryContainer,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '100% Offline • Zero Telemetry',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colorScheme.onSecondaryContainer,
                         ),
-                      ],
-                    ),
-                    child: Icon(Icons.music_note_rounded, color: colorScheme.primary, size: 40),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: DesignTokens.space16),
-                  Text(
-                    'Resonance',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Version 1.0.0 (Release Build)',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: DesignTokens.space16),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: colorScheme.secondaryContainer.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.verified_user_rounded, color: colorScheme.primary, size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          '100% Offline • Zero Telemetry',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.onSecondaryContainer,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: DesignTokens.space24),
+          const SizedBox(height: AppShapes.space24),
 
-          // Privacy Invariants Card
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 2),
-            child: Text(
-              'MATHEMATICAL PRIVACY INVARIANTS',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: colorScheme.primary,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
-              ),
-            ),
+          const ExpressiveSectionHeader(
+            title: 'Privacy',
+            subtitle: 'What Resonance can and cannot do',
           ),
-          const SizedBox(height: DesignTokens.space8),
-          Card(
-            elevation: 0,
-            color: colorScheme.surfaceContainerLow,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(DesignTokens.radiusGroupedOuter),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(DesignTokens.space16),
-              child: Column(
-                children: [
-                  _buildInvariantTile(
-                    context,
-                    icon: Icons.wifi_off_rounded,
-                    title: 'Zero Network Permissions',
-                    subtitle: 'Resonance does not include android.permission.INTERNET. It cannot make any web requests or transmit data.',
-                  ),
-                  const Divider(height: 24),
-                  _buildInvariantTile(
-                    context,
-                    icon: Icons.shield_rounded,
-                    title: 'Zero SDK Analytics or Trackers',
-                    subtitle: 'No Firebase, Sentry, Google Analytics, or remote loggers. Your listening history never leaves your device.',
-                  ),
-                  const Divider(height: 24),
-                  _buildInvariantTile(
-                    context,
-                    icon: Icons.sd_card_rounded,
-                    title: 'Read-Only Media Access',
-                    subtitle: 'Queries only local audio media and album covers without write access or file tampering.',
-                  ),
-                ],
+          ExpressiveGroupedList(
+            elevated: true,
+            items: [
+              ExpressiveGroupedItem(
+                padding: const EdgeInsets.all(AppShapes.space16),
+                child: _buildInvariantTile(
+                  context,
+                  icon: Icons.wifi_off_rounded,
+                  title: 'Zero Network Permissions',
+                  subtitle: 'Resonance does not include android.permission.INTERNET. It cannot make any web requests or transmit data.',
+                ),
               ),
-            ),
+              ExpressiveGroupedItem(
+                padding: const EdgeInsets.all(AppShapes.space16),
+                child: _buildInvariantTile(
+                  context,
+                  icon: Icons.shield_rounded,
+                  title: 'Zero SDK Analytics or Trackers',
+                  subtitle: 'No Firebase, Sentry, Google Analytics, or remote loggers. Your listening history never leaves your device.',
+                ),
+              ),
+              ExpressiveGroupedItem(
+                padding: const EdgeInsets.all(AppShapes.space16),
+                child: _buildInvariantTile(
+                  context,
+                  icon: Icons.sd_card_rounded,
+                  title: 'Read-Only Media Access',
+                  subtitle: 'Queries only local audio media and album covers without write access or file tampering.',
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: DesignTokens.space24),
+          const SizedBox(height: AppShapes.space24),
 
-          // Technical Specifications Card
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 2),
-            child: Text(
-              'ARCHITECTURE & DESIGN',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: colorScheme.primary,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
-              ),
-            ),
+          const ExpressiveSectionHeader(
+            title: 'Architecture & Design',
+            subtitle: 'Core stack & local persistence',
           ),
-          const SizedBox(height: DesignTokens.space8),
-          Card(
-            elevation: 0,
-            color: colorScheme.surfaceContainerLow,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(DesignTokens.radiusGroupedOuter),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(DesignTokens.space16),
-              child: Column(
-                children: [
-                  _buildSpecTile(context, 'UI Framework', 'Flutter 3 & Material 3 Expressive (M3E)'),
-                  const Divider(height: 16),
-                  _buildSpecTile(context, 'State Management', 'flutter_bloc & Clean Architecture'),
-                  const Divider(height: 16),
-                  _buildSpecTile(context, 'Audio Engine', 'Low-latency native playback with pitch/speed control'),
-                  const Divider(height: 16),
-                  _buildSpecTile(context, 'Local Storage', 'Hive lightweight encrypted-ready key-value store'),
-                ],
+          ExpressiveGroupedList(
+            elevated: true,
+            items: [
+              ExpressiveGroupedItem(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppShapes.space16,
+                  vertical: 14,
+                ),
+                child: _buildSpecTile(
+                  context,
+                  'UI Framework',
+                  'Flutter 3 & M3 Expressive',
+                ),
               ),
-            ),
+              ExpressiveGroupedItem(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppShapes.space16,
+                  vertical: 14,
+                ),
+                child: _buildSpecTile(
+                  context,
+                  'State Management',
+                  'flutter_bloc & Clean Arch',
+                ),
+              ),
+              ExpressiveGroupedItem(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppShapes.space16,
+                  vertical: 14,
+                ),
+                child: _buildSpecTile(
+                  context,
+                  'Audio Engine',
+                  'Native pitch/speed playback',
+                ),
+              ),
+              ExpressiveGroupedItem(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppShapes.space16,
+                  vertical: 14,
+                ),
+                child: _buildSpecTile(
+                  context,
+                  'Local Storage',
+                  'Hive key-value store',
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: DesignTokens.space24),
+          const SizedBox(height: AppShapes.space24),
 
-          // Open Source Licenses Button
+          const ExpressiveSectionHeader(
+            title: 'Developer & Source',
+            subtitle: 'Tap any link to copy URL (offline-safe)',
+          ),
+          ExpressiveGroupedList(
+            elevated: true,
+            items: [
+              ExpressiveGroupedItem(
+                onTap: () =>
+                    _copyLink(context, 'GitHub profile', _githubProfileUrl),
+                padding: const EdgeInsets.all(AppShapes.space16),
+                child: _buildInvariantTile(
+                  context,
+                  icon: Icons.person_rounded,
+                  title: 'Developer • $_developerHandle',
+                  subtitle: _githubProfileUrl,
+                ),
+              ),
+              ExpressiveGroupedItem(
+                onTap: () => _copyLink(context, 'Repository URL', _repoUrl),
+                padding: const EdgeInsets.all(AppShapes.space16),
+                child: _buildInvariantTile(
+                  context,
+                  icon: Icons.code_rounded,
+                  title: 'Source Repository',
+                  subtitle: _repoDisplay,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppShapes.space24),
+
           OutlinedButton.icon(
             icon: const Icon(Icons.source_rounded),
             label: const Text('View Open Source Licenses'),
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppShapes.row),
               ),
             ),
             onPressed: () {
               showLicensePage(
                 context: context,
                 applicationName: 'Resonance',
-                applicationVersion: '1.0.0',
+                applicationVersion: '1.1.0',
                 applicationIcon: Padding(
                   padding: const EdgeInsets.all(8.0),
-                  child: Icon(Icons.music_note_rounded, color: colorScheme.primary, size: 36),
+                  child: Icon(
+                    Icons.music_note_rounded,
+                    color: colorScheme.primary,
+                    size: 36,
+                  ),
                 ),
                 applicationLegalese: '100% Offline Music Player • Zero Telemetry & Privacy First',
               );
             },
           ),
-          const SizedBox(height: DesignTokens.space32),
+          const SizedBox(height: AppShapes.space32),
         ],
       ),
     );
@@ -220,27 +265,25 @@ class AboutSettingsPage extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.all(DesignTokens.space8),
-          decoration: BoxDecoration(
-            color: colorScheme.primaryContainer.withValues(alpha: 0.5),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, color: colorScheme.primary, size: 20),
+        ExpressivePolygonBadge(
+          icon: icon,
+          size: 40,
+          iconSize: 20,
+          backgroundColor: colorScheme.primaryContainer,
+          foregroundColor: colorScheme.onPrimaryContainer,
         ),
-        const SizedBox(width: DesignTokens.space12),
+        const SizedBox(width: AppShapes.space12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-              ),
+              Text(title, style: theme.textTheme.titleSmall),
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -256,8 +299,17 @@ class AboutSettingsPage extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: colorScheme.onSurface)),
-        Text(value, style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant)),
+        Text(label, style: theme.textTheme.titleSmall),
+        const SizedBox(width: AppShapes.space12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
       ],
     );
   }

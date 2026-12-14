@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../core/theme/app_theme.dart';
 import '../blocs/library_bloc.dart';
 import '../blocs/library_state.dart';
 import '../blocs/player_bloc.dart';
 import '../blocs/player_event.dart';
+import '../widgets/expressive/expressive.dart';
 import '../widgets/track_tile.dart';
 
 enum SearchFilterCategory { all, tracks, artists, albums }
 
-/// BitChord-inspired unified local search page.
-///
-/// Provides real-time instant local query filtering with category pills
-/// across title, artist, and album tags.
+/// Material 3 Expressive unified local search page.
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key});
 
@@ -34,16 +34,15 @@ class _SearchPageState extends State<SearchPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
+    final bottomSafe = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: BlocBuilder<LibraryBloc, LibraryState>(
           builder: (context, libState) {
-            final allTracks = libState.allTracks;
+            final allTracks = libState.visibleTracks;
 
-            // Filter tracks based on _query and _category
             final q = _query.trim().toLowerCase();
             final results = allTracks.where((track) {
               if (q.isEmpty) return true;
@@ -63,17 +62,10 @@ class _SearchPageState extends State<SearchPage> {
 
             return CustomScrollView(
               slivers: [
-                // Apple Music Large Search Title
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
-                    child: Text(
-                      'Search',
-                      style: theme.textTheme.displayLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.8,
-                      ),
-                    ),
+                    child: Text('Search', style: theme.textTheme.displayLarge),
                   ),
                 ),
 
@@ -82,20 +74,19 @@ class _SearchPageState extends State<SearchPage> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Container(
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.3),
-                          width: 0.8,
-                        ),
+                      decoration: AppDepth.cardDecoration(
+                        colorScheme,
+                        borderRadius: BorderRadius.circular(AppShapes.row),
                       ),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 2,
+                      ),
                       child: Row(
                         children: [
                           Icon(
                             Icons.search_rounded,
-                            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                            color: colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -104,14 +95,11 @@ class _SearchPageState extends State<SearchPage> {
                               decoration: InputDecoration(
                                 hintText: 'Search songs, artists, albums...',
                                 border: InputBorder.none,
-                                hintStyle: TextStyle(
-                                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                                  fontSize: 15,
+                                hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
                                 ),
                               ),
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                fontWeight: FontWeight.w500,
-                              ),
+                              style: theme.textTheme.bodyLarge,
                               onChanged: (val) {
                                 setState(() => _query = val);
                               },
@@ -141,75 +129,71 @@ class _SearchPageState extends State<SearchPage> {
                         children: [
                           _buildFilterChip('All', SearchFilterCategory.all),
                           const SizedBox(width: 8),
-                          _buildFilterChip('Songs', SearchFilterCategory.tracks),
+                          _buildFilterChip(
+                            'Songs',
+                            SearchFilterCategory.tracks,
+                          ),
                           const SizedBox(width: 8),
-                          _buildFilterChip('Artists', SearchFilterCategory.artists),
+                          _buildFilterChip(
+                            'Artists',
+                            SearchFilterCategory.artists,
+                          ),
                           const SizedBox(width: 8),
-                          _buildFilterChip('Albums', SearchFilterCategory.albums),
+                          _buildFilterChip(
+                            'Albums',
+                            SearchFilterCategory.albums,
+                          ),
                         ],
                       ),
                     ),
                   ),
                 ),
 
-                // Results Count Caption
                 if (_query.isNotEmpty)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(22, 4, 22, 8),
                       child: Text(
                         '${results.length} results found',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: theme.textTheme.labelMedium,
                       ),
                     ),
                   ),
 
-                // Results List
                 if (results.isEmpty && _query.isNotEmpty)
-                  SliverToBoxAdapter(
+                  const SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 60),
-                      child: Center(
-                        child: Column(
-                          children: [
-                            Icon(Icons.search_off_rounded, size: 48, color: colorScheme.onSurfaceVariant),
-                            const SizedBox(height: 12),
-                            Text(
-                              'No matching tracks found',
-                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Try checking the spelling or searching another category.',
-                              style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-                            ),
-                          ],
-                        ),
+                      padding: EdgeInsets.only(top: 32),
+                      child: ExpressiveEmptyState(
+                        icon: Icons.search_off_rounded,
+                        title: 'No matching tracks found',
+                        message: 'Try checking the spelling or searching another category.',
                       ),
                     ),
                   )
                 else
                   SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final track = results[index];
-                        return TrackTile(
-                          track: track,
-                          onTap: () {
-                            context.read<PlayerBloc>().add(
-                                  PlayTrackRequested(track, queue: results),
-                                );
-                          },
-                        );
-                      },
-                      childCount: results.length,
-                    ),
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final track = results[index];
+                      final tile = TrackTile(
+                        track: track,
+                        onTap: () {
+                          context.read<PlayerBloc>().add(
+                            PlayTrackRequested(
+                              track,
+                              queue: results,
+                              source: 'Search',
+                            ),
+                          );
+                        },
+                      );
+                      return index < 8
+                          ? ExpressiveEntrance(index: index, child: tile)
+                          : tile;
+                    }, childCount: results.length),
                   ),
 
-                const SliverToBoxAdapter(child: SizedBox(height: 120)),
+                SliverToBoxAdapter(child: SizedBox(height: 150 + bottomSafe)),
               ],
             );
           },
@@ -220,21 +204,24 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _buildFilterChip(String label, SearchFilterCategory category) {
     final isSelected = _category == category;
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return FilterChip(
       selected: isSelected,
       label: Text(label),
-      labelStyle: TextStyle(
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+      labelStyle: theme.textTheme.labelLarge?.copyWith(
         color: isSelected ? colorScheme.onPrimary : colorScheme.onSurface,
-        fontSize: 13,
       ),
       selectedColor: colorScheme.primary,
-      backgroundColor: colorScheme.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      backgroundColor: AppColors.cardColor(colorScheme),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppShapes.row),
+      ),
       side: BorderSide(
-        color: isSelected ? Colors.transparent : colorScheme.outlineVariant.withValues(alpha: 0.4),
+        color: isSelected
+            ? Colors.transparent
+            : AppDepth.cardBorderColor(colorScheme.brightness),
       ),
       onSelected: (_) {
         setState(() => _category = category);

@@ -1,15 +1,21 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:simple_audio_kit/simple_audio_kit.dart';
 
 import 'app.dart';
 import 'core/injection.dart';
 import 'core/migration_runner.dart';
+import 'data/media_session_service.dart';
 
 /// Opens a Hive box safely with a timeout and lockfile/corruption recovery.
-Future<Box<dynamic>> _openBoxSafely(String name, {Duration timeout = const Duration(seconds: 3)}) async {
+Future<Box<dynamic>> _openBoxSafely(
+  String name, {
+  Duration timeout = const Duration(seconds: 3),
+}) async {
   if (Hive.isBoxOpen(name)) {
     return Hive.box(name);
   }
@@ -17,12 +23,16 @@ Future<Box<dynamic>> _openBoxSafely(String name, {Duration timeout = const Durat
   try {
     return await Hive.openBox(name).timeout(timeout);
   } catch (error) {
-    debugPrint('[HiveBootstrap] Warning: Failed to open box "$name" normally: $error. Attempting recovery.');
+    debugPrint(
+      '[HiveBootstrap] Warning: Failed to open box "$name" normally: $error. Attempting recovery.',
+    );
     try {
       await Hive.deleteBoxFromDisk(name);
       return await Hive.openBox(name).timeout(timeout);
     } catch (e2) {
-      debugPrint('[HiveBootstrap] Critical: Recovery open failed for "$name": $e2');
+      debugPrint(
+        '[HiveBootstrap] Critical: Recovery open failed for "$name": $e2',
+      );
       return await Hive.openBox(name);
     }
   }
@@ -30,6 +40,7 @@ Future<Box<dynamic>> _openBoxSafely(String name, {Duration timeout = const Durat
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
 
   // Expressive Material 3 Error Boundary: Never render a blank white screen on build errors
   ErrorWidget.builder = (FlutterErrorDetails details) {
@@ -102,15 +113,33 @@ void main() async {
       debugPrint('[MigrationRunner] Error during migrations: $e\n$st');
     }
 
+    // The app owns the playback queue, so it also owns the OS media session
+    // (see MediaSessionService). Keep the audio kit from registering its own
+    // session, whose next/previous buttons only see a one-item playlist.
+    // ignore: invalid_use_of_visible_for_testing_member
+    SimpleAudioController.debugSkipAudioServiceInit = true;
+
     // Initialize background audio engine session asynchronously (non-blocking for instant first frame render)
     unawaited(
-      Audio.init().catchError((e, st) {
-        debugPrint('[Audio.init] Background audio session error: $e\n$st');
-      }),
+      Audio.init()
+          .then((_) {
+            // The kit tears its player down when the Activity is destroyed
+            // (Back at the root, or Android reclaiming the Activity), which would
+            // stop the music and orphan every stream the app listens to. Playback
+            // is owned by the foreground service and must outlive the Activity,
+            // so stop the kit from observing the app lifecycle.
+            WidgetsBinding.instance.removeObserver(
+              SimpleAudioController.instance,
+            );
+          })
+          .catchError((e, st) {
+            debugPrint('[Audio.init] Background audio session error: $e\n$st');
+          }),
     );
 
     // Configure GetIt dependency injection
     await initInjection();
+    unawaited(sl<MediaSessionService>().init());
 
     runApp(const ResonanceApp());
   } catch (error, stackTrace) {
@@ -128,17 +157,28 @@ void main() async {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.error_outline_rounded, color: Colors.amber, size: 56),
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      color: Colors.amber,
+                      size: 56,
+                    ),
                     const SizedBox(height: 16),
                     const Text(
                       'Startup Notice',
-                      style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Text(
                       'Resonance encountered an issue during startup storage initialization:\n$error',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white70, fontSize: 13),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 13,
+                      ),
                     ),
                   ],
                 ),

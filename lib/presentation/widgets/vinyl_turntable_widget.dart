@@ -1,6 +1,9 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:on_audio_query/on_audio_query.dart';
+
+import '../../core/theme/app_theme.dart';
 
 /// Material 3 Expressive Vinyl Turntable widget with continuous spinning physics,
 /// grooved record aesthetics, stylized tonearm, and gesture interaction.
@@ -204,9 +207,7 @@ class _VinylTurntableWidgetState extends State<VinylTurntableWidget>
               alignment: Alignment.topRight,
               child: CustomPaint(
                 size: const Size(64, 110),
-                painter: _TonearmPainter(
-                  accentColor: colorScheme.primary,
-                ),
+                painter: _TonearmPainter(accentColor: colorScheme.primary),
               ),
             ),
           ),
@@ -224,11 +225,11 @@ class _VinylTurntableWidgetState extends State<VinylTurntableWidget>
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.black.withValues(alpha: 0.55),
+                      color: AppSemanticColors.of(context).scrim,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.favorite_rounded,
-                      color: Colors.redAccent,
+                      color: AppSemanticColors.of(context).favorite,
                       size: 64,
                     ),
                   ),
@@ -246,10 +247,7 @@ class _VinylRecordPainter extends CustomPainter {
   final Color grooveColor;
   final Color baseColor;
 
-  _VinylRecordPainter({
-    required this.grooveColor,
-    required this.baseColor,
-  });
+  _VinylRecordPainter({required this.grooveColor, required this.baseColor});
 
   @override
   void paint(Canvas canvas, Size size) {

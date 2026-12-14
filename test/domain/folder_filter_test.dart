@@ -33,6 +33,19 @@ void main() {
       expect(filter.isTrackAllowed('/storage/emulated/0/Download/other.mp3', 200000), isFalse);
     });
 
+    test('a hidden folder covers its subfolders but not look-alike siblings', () {
+      const filter = FolderFilter(
+        excludedPaths: {'/storage/emulated/0/Music'},
+      );
+
+      expect(filter.isTrackAllowed('/storage/emulated/0/Music/a.mp3', 200000), isFalse);
+      expect(filter.isTrackAllowed('/storage/emulated/0/Music/Live/b.mp3', 200000), isFalse);
+      expect(filter.isTrackAllowed('/storage/emulated/0/MusicOld/c.mp3', 200000), isTrue);
+      expect(filter.isTrackAllowed('file:///storage/emulated/0/music/d.mp3', 200000), isFalse);
+      expect(filter.isFolderVisible('/storage/emulated/0/Music/'), isFalse);
+      expect(filter.isFolderVisible('/storage/emulated/0/Download'), isTrue);
+    });
+
     test('minDurationSeconds filters out shorter tracks', () {
       const filter = FolderFilter(minDurationSeconds: 30);
       expect(filter.isTrackAllowed('/storage/emulated/0/Music/short.mp3', 29000), isFalse);

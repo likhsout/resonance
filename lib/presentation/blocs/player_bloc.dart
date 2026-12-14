@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
+
 import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive/hive.dart';
@@ -8,8 +9,10 @@ import 'package:simple_audio_kit/simple_audio_kit.dart';
 
 import '../../core/sleep_timer_service.dart';
 import '../../data/audio_engine_service.dart';
+import '../../data/media_session_service.dart';
 import '../../domain/audio_repository.dart';
 import '../../domain/playback_position_repository.dart';
+import '../../domain/settings_repository.dart';
 import '../../domain/playback_state.dart';
 import '../../domain/queue_item.dart';
 import '../../domain/track.dart';
@@ -21,31 +24,60 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   final PlaybackPositionRepository _positionRepository;
   final AudioRepository? _audioRepository;
   final Box? _sessionsBox;
+  final SettingsRepository? _settingsRepository;
+  final MediaSessionService? _mediaSession;
 
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<Duration?>? _durationSubscription;
   StreamSubscription<AudioPlaybackState>? _stateSubscription;
+  StreamSubscription<MediaSessionCommand>? _mediaCommandSubscription;
   Timer? _checkpointTimer;
 
   final List<int> _shuffleHistory = [];
   int _consecutiveFailures = 0;
+
+  /// Whether the audio engine currently holds the track shown in [state].
+  /// False after a session restore, after the queue completes, and after a
+  /// sleep-timer stop: in those cases "play" must reload the track.
+  bool _engineLoaded = false;
+
+  /// Queue index to start from when play is pressed while nothing is loaded.
+  int? _pendingStartIndex;
+
+  /// One-shot start position for the next load (restored session).
+  int? _pendingStartPositionMs;
 
   PlayerBloc(
     this._audioService,
     this._positionRepository, [
     this._audioRepository,
     Box? sessionsBox,
-  ])  : _sessionsBox = sessionsBox ?? (Hive.isBoxOpen('sessions') ? Hive.box('sessions') : null),
-        super(_loadInitialState(sessionsBox ?? (Hive.isBoxOpen('sessions') ? Hive.box('sessions') : null))) {
+    this._settingsRepository,
+    this._mediaSession,
+  ]) : _sessionsBox =
+           sessionsBox ??
+           (Hive.isBoxOpen('sessions') ? Hive.box('sessions') : null),
+       super(
+         _loadInitialState(
+           sessionsBox ??
+               (Hive.isBoxOpen('sessions') ? Hive.box('sessions') : null),
+         ),
+       ) {
     // Concurrency transformers
     on<PlayTrackRequested>(_onPlayTrackRequested, transformer: restartable());
-    on<TogglePlayPauseRequested>(_onTogglePlayPauseRequested, transformer: droppable());
+    on<TogglePlayPauseRequested>(
+      _onTogglePlayPauseRequested,
+      transformer: droppable(),
+    );
     on<PauseRequested>(_onPauseRequested, transformer: droppable());
     on<ResumeRequested>(_onResumeRequested, transformer: droppable());
     on<SeekRequested>(_onSeekRequested, transformer: restartable());
     on<QuickJumpRequested>(_onQuickJumpRequested, transformer: droppable());
     on<SkipNextRequested>(_onSkipNextRequested, transformer: droppable());
-    on<SkipPreviousRequested>(_onSkipPreviousRequested, transformer: droppable());
+    on<SkipPreviousRequested>(
+      _onSkipPreviousRequested,
+      transformer: droppable(),
+    );
     on<ToggleShuffleRequested>(_onToggleShuffleRequested);
     on<ToggleRepeatRequested>(_onToggleRepeatRequested);
     on<ToggleFavoriteCurrentTrack>(_onToggleFavoriteCurrentTrack);
@@ -66,6 +98,56 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
     _initAudioStreams();
     _startCheckpointTimer();
+
+    // A restored session is shown paused; its saved position is applied
+    // when the user presses play.
+    if (state.currentTrack != null) {
+      _pendingStartIndex = state.currentIndex;
+      _pendingStartPositionMs = state.positionMs;
+      _syncMediaSession(state);
+    }
+  }
+
+  @override
+  void onChange(Change<PlayerState> change) {
+    super.onChange(change);
+    final prev = change.currentState;
+    final next = change.nextState;
+    if (prev.currentTrack?.id != next.currentTrack?.id ||
+        prev.status != next.status ||
+        prev.playbackSpeed != next.playbackSpeed ||
+        prev.durationMs != next.durationMs ||
+        // A jump (seek, resume position, A-B loop), not a regular tick.
+        (next.positionMs - prev.positionMs).abs() > 2000) {
+      _syncMediaSession(next);
+    }
+  }
+
+  void _syncMediaSession(PlayerState s) {
+    _mediaSession?.update(
+      track: s.currentTrack,
+      playing: s.isPlaying,
+      loading: s.isLoading,
+      positionMs: s.positionMs,
+      durationMs: s.durationMs,
+      speed: s.playbackSpeed,
+    );
+  }
+
+  void _onMediaCommand(MediaSessionCommand command) {
+    switch (command.type) {
+      case MediaSessionCommandType.play:
+        add(const ResumeRequested());
+      case MediaSessionCommandType.pause:
+      case MediaSessionCommandType.stop:
+        add(const PauseRequested());
+      case MediaSessionCommandType.next:
+        add(const SkipNextRequested());
+      case MediaSessionCommandType.previous:
+        add(const SkipPreviousRequested());
+      case MediaSessionCommandType.seek:
+        add(SeekRequested(command.position ?? Duration.zero));
+    }
   }
 
   static PlayerState _loadInitialState(Box? box) {
@@ -90,7 +172,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
               uri: tm['uri']?.toString() ?? '',
               albumId: (tm['albumId'] as num?)?.toInt(),
             );
-            queue.add(QueueItem(uid: uid.isNotEmpty ? uid : track.id, track: track));
+            queue.add(
+              QueueItem(uid: uid.isNotEmpty ? uid : track.id, track: track),
+            );
           }
         }
 
@@ -99,15 +183,24 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         final repeatIdx = (data['repeatMode'] as num?)?.toInt() ?? 0;
         final isShuffle = data['isShuffleEnabled'] as bool? ?? false;
         final speed = (data['playbackSpeed'] as num?)?.toDouble() ?? 1.0;
+        final source = data['queueSource']?.toString();
+
+        if (queue.isEmpty) return const PlayerState();
+        final safeIndex = currentIndex.clamp(0, queue.length - 1);
+        final restoredTrack = queue[safeIndex].track;
 
         return PlayerState(
           status: PlaybackStatus.paused,
           queue: queue,
-          currentIndex: currentIndex,
-          positionMs: positionMs,
-          repeatMode: PlaybackRepeatMode.values[repeatIdx.clamp(0, PlaybackRepeatMode.values.length - 1)],
+          currentTrack: restoredTrack,
+          currentIndex: safeIndex,
+          positionMs: safeIndex == currentIndex ? positionMs : 0,
+          durationMs: restoredTrack.durationMs,
+          repeatMode: PlaybackRepeatMode
+              .values[repeatIdx.clamp(0, PlaybackRepeatMode.values.length - 1)],
           isShuffleEnabled: isShuffle,
           playbackSpeed: speed,
+          queueSource: source,
         );
       } catch (_) {
         return const PlayerState();
@@ -132,6 +225,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _audioService.setOnComplete(() {
       add(const InternalTrackCompleted());
     });
+
+    _mediaCommandSubscription = _mediaSession?.commands.listen(_onMediaCommand);
   }
 
   void _startCheckpointTimer() {
@@ -153,23 +248,28 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     if (box == null) return;
 
     final sessionData = {
-      'queue': state.queue.map((q) => {
-        'uid': q.uid,
-        'track': {
-          'id': q.track.id,
-          'title': q.track.title,
-          'artist': q.track.artist,
-          'album': q.track.album,
-          'durationMs': q.track.durationMs,
-          'uri': q.track.uri,
-          'albumId': q.track.albumId,
-        }
-      }).toList(),
+      'queue': state.queue
+          .map(
+            (q) => {
+              'uid': q.uid,
+              'track': {
+                'id': q.track.id,
+                'title': q.track.title,
+                'artist': q.track.artist,
+                'album': q.track.album,
+                'durationMs': q.track.durationMs,
+                'uri': q.track.uri,
+                'albumId': q.track.albumId,
+              },
+            },
+          )
+          .toList(),
       'currentIndex': state.currentIndex,
       'positionMs': state.positionMs,
       'repeatMode': state.repeatMode.index,
       'isShuffleEnabled': state.isShuffleEnabled,
       'playbackSpeed': state.playbackSpeed,
+      'queueSource': state.queueSource,
     };
 
     await box.put('last_session', sessionData);
@@ -180,8 +280,12 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     Emitter<PlayerState> emit,
   ) async {
     // If switching from an existing track, save outgoing position
-    if (state.currentTrack != null && state.currentTrack!.id != event.track.id) {
-      await _positionRepository.savePosition(state.currentTrack!.id, state.positionMs);
+    if (state.currentTrack != null &&
+        state.currentTrack!.id != event.track.id) {
+      await _positionRepository.savePosition(
+        state.currentTrack!.id,
+        state.positionMs,
+      );
     }
 
     final List<QueueItem> newQueue;
@@ -190,31 +294,74 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     } else if (state.queue.isEmpty) {
       newQueue = [QueueItem.fromTrack(event.track)];
     } else {
-      newQueue = state.queue;
+      newQueue = List<QueueItem>.of(state.queue);
     }
 
-    var index = newQueue.indexWhere((item) => item.track.id == event.track.id);
+    // Resolve the queue slot. An explicit index wins so duplicate tracks
+    // keep their own position instead of snapping back to the first copy.
+    var index = -1;
+    final requested = event.queueIndex;
+    if (requested != null &&
+        requested >= 0 &&
+        requested < newQueue.length &&
+        newQueue[requested].track.id == event.track.id) {
+      index = requested;
+    } else if (event.queue == null &&
+        state.currentIndex >= 0 &&
+        state.currentIndex < newQueue.length &&
+        newQueue[state.currentIndex].track.id == event.track.id) {
+      index = state.currentIndex;
+    } else {
+      index = newQueue.indexWhere((item) => item.track.id == event.track.id);
+    }
     if (index < 0) {
       final newItem = QueueItem.fromTrack(event.track);
       newQueue.add(newItem);
       index = newQueue.length - 1;
     }
 
-    emit(state.copyWith(
-      status: PlaybackStatus.loading,
-      currentTrack: event.track,
-      currentIndex: index,
-      queue: newQueue,
-      positionMs: 0,
-      durationMs: event.track.durationMs,
-      clearError: true,
-      clearLoop: true,
-    ));
+    if (event.queue != null) _shuffleHistory.clear();
+    _engineLoaded = false;
+    final explicitStartMs = event.startPositionMs ?? 0;
+    _pendingStartIndex = null;
+    _pendingStartPositionMs = null;
+
+    emit(
+      state.copyWith(
+        status: PlaybackStatus.loading,
+        currentTrack: event.track,
+        currentIndex: index,
+        queue: newQueue,
+        positionMs: 0,
+        durationMs: event.track.durationMs,
+        clearError: true,
+        clearLoop: true,
+        // A new queue brings its own source; moving within a queue keeps it.
+        queueSource: event.queue != null ? event.source : null,
+        clearQueueSource: event.queue != null && event.source == null,
+      ),
+    );
 
     try {
       // Resume heuristic: Seek only if saved positionMs > 5000 and < (durationMs - 10000)
-      final savedMs = await _positionRepository.getPosition(event.track.id) ?? 0;
+      var keepPosition = true;
+      var resumeMinMs = 0;
+      try {
+        keepPosition =
+            await _settingsRepository?.getKeepPositionEnabled() ?? true;
+        resumeMinMs =
+            (await _settingsRepository?.getResumeMinDurationMin() ?? 0) * 60000;
+      } catch (_) {}
+
       final duration = event.track.durationMs;
+      // Tracks shorter than the chosen length always start from the top.
+      final longEnough = resumeMinMs <= 0 || duration >= resumeMinMs;
+
+      final savedMs = explicitStartMs > 0
+          ? explicitStartMs
+          : keepPosition && longEnough
+          ? await _positionRepository.getPosition(event.track.id) ?? 0
+          : 0;
 
       int initialSeekMs = 0;
       if (savedMs > 5000 && (duration <= 0 || savedMs < (duration - 10000))) {
@@ -227,12 +374,15 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       }
 
       _consecutiveFailures = 0;
+      _engineLoaded = true;
 
-      emit(state.copyWith(
-        status: PlaybackStatus.playing,
-        positionMs: initialSeekMs,
-        currentIndex: index,
-      ));
+      emit(
+        state.copyWith(
+          status: PlaybackStatus.playing,
+          positionMs: initialSeekMs,
+          currentIndex: index,
+        ),
+      );
 
       await _persistSession();
     } catch (e) {
@@ -242,10 +392,12 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         add(const SkipNextRequested());
       } else {
         _consecutiveFailures = 0;
-        emit(state.copyWith(
-          status: PlaybackStatus.error,
-          errorMessage: e.toString(),
-        ));
+        emit(
+          state.copyWith(
+            status: PlaybackStatus.error,
+            errorMessage: e.toString(),
+          ),
+        );
       }
     }
   }
@@ -267,7 +419,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   ) async {
     await _audioService.pause();
     if (state.currentTrack != null) {
-      await _positionRepository.savePosition(state.currentTrack!.id, state.positionMs);
+      await _positionRepository.savePosition(
+        state.currentTrack!.id,
+        state.positionMs,
+      );
     }
     emit(state.copyWith(status: PlaybackStatus.paused));
     await _persistSession();
@@ -277,20 +432,38 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     ResumeRequested event,
     Emitter<PlayerState> emit,
   ) async {
-    if (state.currentTrack != null && state.status == PlaybackStatus.paused) {
-      // If audio engine has not loaded the track yet (e.g. restored from session), play it
-      try {
-        await _audioService.resume();
-        emit(state.copyWith(status: PlaybackStatus.playing));
-        return;
-      } catch (_) {
+    if (state.queue.isEmpty && state.currentTrack == null) return;
+
+    // Nothing is loaded in the engine (restored session, finished queue,
+    // sleep-timer stop, or a failed load): start the right track afresh.
+    final needsLoad =
+        !_engineLoaded ||
+        state.status == PlaybackStatus.completed ||
+        state.status == PlaybackStatus.idle ||
+        state.status == PlaybackStatus.error;
+
+    if (needsLoad) {
+      if (state.queue.isEmpty) {
         add(PlayTrackRequested(state.currentTrack!));
         return;
       }
-    } else if (state.currentTrack == null && state.queue.isNotEmpty) {
-      add(PlayTrackRequested(state.queue.first.track));
+      final fallback = state.status == PlaybackStatus.completed
+          ? 0
+          : state.currentIndex;
+      final index = (_pendingStartIndex ?? fallback).clamp(
+        0,
+        state.queue.length - 1,
+      );
+      add(
+        PlayTrackRequested(
+          state.queue[index].track,
+          queueIndex: index,
+          startPositionMs: _pendingStartPositionMs,
+        ),
+      );
       return;
     }
+
     await _audioService.resume();
     emit(state.copyWith(status: PlaybackStatus.playing));
   }
@@ -299,10 +472,21 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     SeekRequested event,
     Emitter<PlayerState> emit,
   ) async {
+    if (!_engineLoaded) {
+      // Nothing loaded yet: remember the position for when play is pressed.
+      _pendingStartPositionMs = event.position.inMilliseconds;
+      emit(state.copyWith(positionMs: event.position.inMilliseconds));
+      _syncMediaSession(state);
+      return;
+    }
     await _audioService.seek(event.position);
     emit(state.copyWith(positionMs: event.position.inMilliseconds));
+    _syncMediaSession(state);
     if (state.currentTrack != null) {
-      await _positionRepository.savePosition(state.currentTrack!.id, event.position.inMilliseconds);
+      await _positionRepository.savePosition(
+        state.currentTrack!.id,
+        event.position.inMilliseconds,
+      );
     }
   }
 
@@ -310,7 +494,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     QuickJumpRequested event,
     Emitter<PlayerState> emit,
   ) {
-    final targetMs = (state.positionMs + (event.seconds * 1000)).clamp(0, state.durationMs);
+    final targetMs = (state.positionMs + (event.seconds * 1000)).clamp(
+      0,
+      state.durationMs,
+    );
     add(SeekRequested(Duration(milliseconds: targetMs)));
   }
 
@@ -321,7 +508,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     if (state.queue.isEmpty) return;
 
     if (state.currentTrack != null) {
-      await _positionRepository.savePosition(state.currentTrack!.id, state.positionMs);
+      await _positionRepository.savePosition(
+        state.currentTrack!.id,
+        state.positionMs,
+      );
     }
 
     if (state.isShuffleEnabled && state.queue.length > 1) {
@@ -339,23 +529,31 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       } else {
         // Reset shuffle history when all played
         _shuffleHistory.clear();
-        final remaining = List.generate(state.queue.length, (i) => i)..remove(state.currentIndex);
-        nextIndex = remaining.isNotEmpty ? remaining[Random().nextInt(remaining.length)] : 0;
+        final remaining = List.generate(state.queue.length, (i) => i)
+          ..remove(state.currentIndex);
+        nextIndex = remaining.isNotEmpty
+            ? remaining[Random().nextInt(remaining.length)]
+            : 0;
       }
 
       if (state.currentIndex >= 0) {
         _shuffleHistory.add(state.currentIndex);
       }
 
-      add(PlayTrackRequested(state.queue[nextIndex].track));
+      add(
+        PlayTrackRequested(state.queue[nextIndex].track, queueIndex: nextIndex),
+      );
       return;
     }
 
     final nextIndex = state.currentIndex + 1;
     if (nextIndex < state.queue.length) {
-      add(PlayTrackRequested(state.queue[nextIndex].track));
-    } else if (state.repeatMode == PlaybackRepeatMode.all && state.queue.isNotEmpty) {
-      add(PlayTrackRequested(state.queue.first.track));
+      add(
+        PlayTrackRequested(state.queue[nextIndex].track, queueIndex: nextIndex),
+      );
+    } else if (state.repeatMode == PlaybackRepeatMode.all &&
+        state.queue.isNotEmpty) {
+      add(PlayTrackRequested(state.queue.first.track, queueIndex: 0));
     }
   }
 
@@ -371,22 +569,38 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     }
 
     if (state.currentTrack != null) {
-      await _positionRepository.savePosition(state.currentTrack!.id, state.positionMs);
+      await _positionRepository.savePosition(
+        state.currentTrack!.id,
+        state.positionMs,
+      );
     }
 
     if (state.isShuffleEnabled && _shuffleHistory.isNotEmpty) {
       final prevIndex = _shuffleHistory.removeLast();
       if (prevIndex < state.queue.length) {
-        add(PlayTrackRequested(state.queue[prevIndex].track));
+        add(
+          PlayTrackRequested(
+            state.queue[prevIndex].track,
+            queueIndex: prevIndex,
+          ),
+        );
         return;
       }
     }
 
     final prevIndex = state.currentIndex - 1;
     if (prevIndex >= 0) {
-      add(PlayTrackRequested(state.queue[prevIndex].track));
-    } else if (state.repeatMode == PlaybackRepeatMode.all && state.queue.isNotEmpty) {
-      add(PlayTrackRequested(state.queue.last.track));
+      add(
+        PlayTrackRequested(state.queue[prevIndex].track, queueIndex: prevIndex),
+      );
+    } else if (state.repeatMode == PlaybackRepeatMode.all &&
+        state.queue.isNotEmpty) {
+      add(
+        PlayTrackRequested(
+          state.queue.last.track,
+          queueIndex: state.queue.length - 1,
+        ),
+      );
     } else {
       add(SeekRequested(Duration.zero));
     }
@@ -434,21 +648,24 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       return item;
     }).toList();
 
-    emit(state.copyWith(
-      currentTrack: updatedTrack,
-      queue: updatedQueue,
-    ));
+    emit(state.copyWith(currentTrack: updatedTrack, queue: updatedQueue));
 
     if (_audioRepository != null) {
       await _audioRepository.toggleFavorite(track.id);
     }
   }
 
-  void _onSetLoopPointA(SetLoopPointARequested event, Emitter<PlayerState> emit) {
+  void _onSetLoopPointA(
+    SetLoopPointARequested event,
+    Emitter<PlayerState> emit,
+  ) {
     emit(state.copyWith(loopPointAMs: event.pointAMs));
   }
 
-  void _onSetLoopPointB(SetLoopPointBRequested event, Emitter<PlayerState> emit) {
+  void _onSetLoopPointB(
+    SetLoopPointBRequested event,
+    Emitter<PlayerState> emit,
+  ) {
     emit(state.copyWith(loopPointBMs: event.pointBMs));
   }
 
@@ -456,9 +673,15 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     emit(state.copyWith(clearLoop: true));
   }
 
-  Future<void> _onSetPlaybackSpeed(SetPlaybackSpeedRequested event, Emitter<PlayerState> emit) async {
-    await _audioService.setSpeed(event.speed);
-    emit(state.copyWith(playbackSpeed: event.speed));
+  Future<void> _onSetPlaybackSpeed(
+    SetPlaybackSpeedRequested event,
+    Emitter<PlayerState> emit,
+  ) async {
+    final clamped = double.parse(
+      event.speed.clamp(0.25, 4.0).toStringAsFixed(2),
+    );
+    await _audioService.setSpeed(clamped);
+    emit(state.copyWith(playbackSpeed: clamped));
     await _persistSession();
   }
 
@@ -484,7 +707,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
   void _onReorderQueue(ReorderQueueRequested event, Emitter<PlayerState> emit) {
     final currentQueue = List<QueueItem>.from(state.queue);
-    if (event.oldIndex < currentQueue.length && event.newIndex <= currentQueue.length) {
+    if (event.oldIndex < currentQueue.length &&
+        event.newIndex <= currentQueue.length) {
       var newIdx = event.newIndex;
       if (newIdx > event.oldIndex) newIdx -= 1;
       final item = currentQueue.removeAt(event.oldIndex);
@@ -494,18 +718,26 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       var updatedCurrentIndex = state.currentIndex;
       if (state.currentIndex == event.oldIndex) {
         updatedCurrentIndex = newIdx;
-      } else if (state.currentIndex > event.oldIndex && state.currentIndex <= newIdx) {
+      } else if (state.currentIndex > event.oldIndex &&
+          state.currentIndex <= newIdx) {
         updatedCurrentIndex -= 1;
-      } else if (state.currentIndex < event.oldIndex && state.currentIndex >= newIdx) {
+      } else if (state.currentIndex < event.oldIndex &&
+          state.currentIndex >= newIdx) {
         updatedCurrentIndex += 1;
       }
 
-      emit(state.copyWith(queue: currentQueue, currentIndex: updatedCurrentIndex));
+      _shuffleHistory.clear();
+      emit(
+        state.copyWith(queue: currentQueue, currentIndex: updatedCurrentIndex),
+      );
       _persistSession();
     }
   }
 
-  void _onRemoveFromQueue(RemoveFromQueueRequested event, Emitter<PlayerState> emit) {
+  void _onRemoveFromQueue(
+    RemoveFromQueueRequested event,
+    Emitter<PlayerState> emit,
+  ) {
     final currentQueue = List<QueueItem>.from(state.queue);
     if (event.index < currentQueue.length) {
       currentQueue.removeAt(event.index);
@@ -522,15 +754,25 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         }
       }
 
-      emit(state.copyWith(queue: currentQueue, currentIndex: updatedCurrentIndex));
+      _shuffleHistory.clear();
+      emit(
+        state.copyWith(queue: currentQueue, currentIndex: updatedCurrentIndex),
+      );
       _persistSession();
     }
   }
 
   void _onClearQueue(ClearQueueRequested event, Emitter<PlayerState> emit) {
     final current = state.currentTrack;
-    final singleQueue = current != null ? [QueueItem.fromTrack(current)] : <QueueItem>[];
-    emit(state.copyWith(queue: singleQueue, currentIndex: singleQueue.isNotEmpty ? 0 : -1));
+    final singleQueue = current != null
+        ? [QueueItem.fromTrack(current)]
+        : <QueueItem>[];
+    emit(
+      state.copyWith(
+        queue: singleQueue,
+        currentIndex: singleQueue.isNotEmpty ? 0 : -1,
+      ),
+    );
     _persistSession();
   }
 
@@ -542,7 +784,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     emit(state.copyWith(positionMs: posMs));
 
     // A-B Loop enforcement
-    if (state.isLoopActive && state.loopPointBMs != null && state.loopPointAMs != null) {
+    if (state.isLoopActive &&
+        state.loopPointBMs != null &&
+        state.loopPointAMs != null) {
       if (posMs >= state.loopPointBMs!) {
         add(SeekRequested(Duration(milliseconds: state.loopPointAMs!)));
       }
@@ -558,15 +802,29 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     }
   }
 
-  void _onStateChanged(
-    InternalStateChanged event,
-    Emitter<PlayerState> emit,
-  ) {
+  void _onStateChanged(InternalStateChanged event, Emitter<PlayerState> emit) {
     final newStatus = switch (event.state) {
       AudioPlaybackState.playing => PlaybackStatus.playing,
       AudioPlaybackState.paused => PlaybackStatus.paused,
       AudioPlaybackState.stopped => PlaybackStatus.idle,
     };
+
+    // The bloc owns loading / completed / error; the engine going quiet
+    // around a track change or at the end of the queue must not overwrite them.
+    final blocOwned =
+        state.status == PlaybackStatus.loading ||
+        state.status == PlaybackStatus.completed ||
+        state.status == PlaybackStatus.error;
+    if (blocOwned && newStatus != PlaybackStatus.playing) return;
+    if (newStatus == PlaybackStatus.idle && state.currentTrack != null) {
+      // Engine stopped while a track is still shown: present it as paused;
+      // the next play press reloads it.
+      _engineLoaded = false;
+      if (state.status != PlaybackStatus.paused) {
+        emit(state.copyWith(status: PlaybackStatus.paused));
+      }
+      return;
+    }
 
     if (newStatus != state.status) {
       emit(state.copyWith(status: newStatus));
@@ -586,12 +844,16 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     final timerTriggered = SleepTimerService.instance.onTrackCompleted();
     if (timerTriggered) {
       await _audioService.stop();
+      _engineLoaded = false;
+      // Pressing play later continues with the following track.
+      final following = state.currentIndex + 1;
+      _pendingStartIndex = following < state.queue.length ? following : 0;
       emit(state.copyWith(status: PlaybackStatus.completed, positionMs: 0));
       return;
     }
 
     if (state.repeatMode == PlaybackRepeatMode.one && finishedTrack != null) {
-      add(PlayTrackRequested(finishedTrack));
+      add(PlayTrackRequested(finishedTrack, queueIndex: state.currentIndex));
       return;
     }
 
@@ -602,11 +864,19 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
     final nextIndex = state.currentIndex + 1;
     if (nextIndex < state.queue.length) {
-      add(PlayTrackRequested(state.queue[nextIndex].track));
-    } else if (state.repeatMode == PlaybackRepeatMode.all && state.queue.isNotEmpty) {
-      add(PlayTrackRequested(state.queue.first.track));
+      add(
+        PlayTrackRequested(state.queue[nextIndex].track, queueIndex: nextIndex),
+      );
+    } else if (state.repeatMode == PlaybackRepeatMode.all &&
+        state.queue.isNotEmpty) {
+      add(PlayTrackRequested(state.queue.first.track, queueIndex: 0));
     } else {
+      // End of queue: release the engine so its "playing" flag is cleared.
+      _engineLoaded = false;
       emit(state.copyWith(status: PlaybackStatus.completed, positionMs: 0));
+      try {
+        await _audioService.stop();
+      } catch (_) {}
     }
   }
 
@@ -631,6 +901,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _positionSubscription?.cancel();
     _durationSubscription?.cancel();
     _stateSubscription?.cancel();
+    _mediaCommandSubscription?.cancel();
     _checkpointTimer?.cancel();
     return super.close();
   }

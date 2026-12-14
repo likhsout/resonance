@@ -1,15 +1,18 @@
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import 'core/app_theme.dart';
+import 'core/theme/app_theme.dart';
 import 'core/dynamic_theme_cubit.dart';
 import 'core/injection.dart';
+import 'core/permission_helper.dart';
 import 'presentation/blocs/favorites_cubit.dart';
 import 'presentation/blocs/library_bloc.dart';
 import 'presentation/blocs/library_event.dart';
 import 'presentation/blocs/player_bloc.dart';
 import 'presentation/blocs/player_event.dart';
+import 'presentation/blocs/player_state.dart';
 import 'presentation/blocs/playlist_cubit.dart';
 import 'presentation/blocs/position_cubit.dart';
 import 'presentation/blocs/settings_bloc.dart';
@@ -24,7 +27,8 @@ class ResonanceApp extends StatefulWidget {
   State<ResonanceApp> createState() => _ResonanceAppState();
 }
 
-class _ResonanceAppState extends State<ResonanceApp> with WidgetsBindingObserver {
+class _ResonanceAppState extends State<ResonanceApp>
+    with WidgetsBindingObserver {
   late final PlayerBloc _playerBloc;
   late final PositionCubit _positionCubit;
   late final FavoritesCubit _favoritesCubit;
@@ -65,12 +69,9 @@ class _ResonanceAppState extends State<ResonanceApp> with WidgetsBindingObserver
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _playerBloc.close();
-    _positionCubit.close();
-    _favoritesCubit.close();
-    _playlistCubit.close();
-    _libraryBloc.close();
-    _settingsBloc.close();
+    // Keep get_it singleton BLoCs alive when MainActivity is swiped from
+    // Recents: AudioServiceFragmentActivity keeps the FlutterEngine running so
+    // background playback, queue advance, and notification controls continue.
     super.dispose();
   }
 
@@ -86,56 +87,91 @@ class _ResonanceAppState extends State<ResonanceApp> with WidgetsBindingObserver
         BlocProvider.value(value: _settingsBloc),
         BlocProvider.value(value: _dynamicThemeCubit),
       ],
-      child: BlocListener<SettingsBloc, SettingsState>(
-        listenWhen: (prev, curr) =>
-            prev.themeMode != curr.themeMode ||
-            prev.accentColorKey != curr.accentColorKey,
-        listener: (context, settingsState) {
-          _dynamicThemeCubit.setThemeMode(settingsState.themeMode);
-          _dynamicThemeCubit.setAccentKey(settingsState.accentColorKey);
-        },
-        child: BlocBuilder<SettingsBloc, SettingsState>(
-          builder: (context, settingsState) {
-            return BlocBuilder<DynamicThemeCubit, DynamicThemeState>(
-              builder: (context, themeState) {
-                return DynamicColorBuilder(
-                  builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
-                    if (lightDynamic != null) {
-                      _dynamicThemeCubit.cacheWallpaperSeed(lightDynamic.primary);
-                    }
-
-                    final useDynamicPalette =
-                        themeState.isDynamic && !themeState.isArtworkDominant;
-
-                    final lightTheme = AppTheme.lightTheme(
-                      colorScheme: useDynamicPalette ? lightDynamic : null,
-                      seedColor: themeState.seedColor,
-                    );
-
-                    final darkTheme = AppTheme.darkTheme(
-                      colorScheme: useDynamicPalette ? darkDynamic : null,
-                      seedColor: themeState.seedColor,
-                      isAmoled: settingsState.amoledDark,
-                    );
-
-              final effectiveThemeMode = settingsState.isLoaded
-                  ? themeState.themeMode
-                  : ThemeMode.dark;
-
-              return MaterialApp(
-                title: 'Resonance',
-                debugShowCheckedModeBanner: false,
-                color: const Color(0xFF0A090D),
-                themeMode: effectiveThemeMode,
-                theme: lightTheme,
-                darkTheme: darkTheme,
-                home: const MainScaffoldPage(),
-              );
-                  },
-                );
-              },
-            );
+      child: BlocListener<PlayerBloc, PlayerState>(
+        listenWhen: (prev, curr) => !prev.isPlaying && curr.isPlaying,
+        listener: (_, _) => PermissionHelper.ensureNotificationPermission(),
+        child: BlocListener<SettingsBloc, SettingsState>(
+          listenWhen: (prev, curr) =>
+              prev.themeMode != curr.themeMode ||
+              prev.accentColorKey != curr.accentColorKey,
+          listener: (context, settingsState) {
+            _dynamicThemeCubit.setThemeMode(settingsState.themeMode);
+            _dynamicThemeCubit.setAccentKey(settingsState.accentColorKey);
           },
+          child: BlocBuilder<SettingsBloc, SettingsState>(
+            builder: (context, settingsState) {
+              return BlocBuilder<DynamicThemeCubit, DynamicThemeState>(
+                builder: (context, themeState) {
+                  return DynamicColorBuilder(
+                    builder:
+                        (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
+                          if (lightDynamic != null) {
+                            _dynamicThemeCubit.cacheWallpaperSeed(
+                              lightDynamic.primary,
+                            );
+                          }
+
+                          final useDynamicPalette =
+                              themeState.isDynamic &&
+                              !themeState.isArtworkDominant;
+
+                          final lightTheme = AppTheme.lightTheme(
+                            colorScheme: useDynamicPalette
+                                ? lightDynamic
+                                : null,
+                            seedColor: themeState.seedColor,
+                          );
+
+                          final darkTheme = AppTheme.darkTheme(
+                            colorScheme: useDynamicPalette ? darkDynamic : null,
+                            seedColor: themeState.seedColor,
+                            isAmoled: settingsState.amoledDark,
+                          );
+
+                          final effectiveThemeMode = settingsState.isLoaded
+                              ? themeState.themeMode
+                              : ThemeMode.dark;
+
+                          return MaterialApp(
+                            title: 'Resonance',
+                            debugShowCheckedModeBanner: false,
+                            themeMode: effectiveThemeMode,
+                            theme: lightTheme,
+                            darkTheme: darkTheme,
+                            themeAnimationDuration: AppMotion.medium,
+                            themeAnimationCurve: AppMotion.standard,
+                            builder: (context, child) {
+                              final isDark =
+                                  Theme.of(context).brightness ==
+                                  Brightness.dark;
+                              final overlay = SystemUiOverlayStyle(
+                                statusBarColor: Colors.transparent,
+                                systemNavigationBarColor: Colors.transparent,
+                                systemNavigationBarDividerColor:
+                                    Colors.transparent,
+                                statusBarIconBrightness: isDark
+                                    ? Brightness.light
+                                    : Brightness.dark,
+                                statusBarBrightness: isDark
+                                    ? Brightness.dark
+                                    : Brightness.light,
+                                systemNavigationBarIconBrightness: isDark
+                                    ? Brightness.light
+                                    : Brightness.dark,
+                              );
+                              return AnnotatedRegion<SystemUiOverlayStyle>(
+                                value: overlay,
+                                child: child ?? const SizedBox.shrink(),
+                              );
+                            },
+                            home: const MainScaffoldPage(),
+                          );
+                        },
+                  );
+                },
+              );
+            },
+          ),
         ),
       ),
     );

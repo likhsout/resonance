@@ -11,6 +11,7 @@ class FolderRulesRepositoryImpl implements FolderRulesRepository {
   static const String _keyMode = 'filter_mode';
   static const String _keyExcluded = 'excluded_paths';
   static const String _keyIncluded = 'included_paths';
+  static const String _keyCustom = 'custom_paths';
   static const String _keyMinDuration = 'min_duration_seconds';
 
   const FolderRulesRepositoryImpl(this._box);
@@ -28,12 +29,16 @@ class FolderRulesRepositoryImpl implements FolderRulesRepository {
     final rawIncluded = _box.get(_keyIncluded, defaultValue: <String>[]);
     final included = (rawIncluded as List).map((e) => e.toString()).toSet();
 
+    final rawCustom = _box.get(_keyCustom, defaultValue: <String>[]);
+    final custom = (rawCustom as List).map((e) => e.toString()).toSet();
+
     final minDuration = _box.get(_keyMinDuration, defaultValue: 0) as int;
 
     return FolderFilter(
       mode: mode,
       excludedPaths: excluded,
       includedPaths: included,
+      customPaths: custom,
       minDurationSeconds: minDuration,
     );
   }
@@ -43,6 +48,7 @@ class FolderRulesRepositoryImpl implements FolderRulesRepository {
     await _box.put(_keyMode, filter.mode == FolderFilterMode.onlySelected ? 'onlySelected' : 'allExceptHidden');
     await _box.put(_keyExcluded, filter.excludedPaths.toList());
     await _box.put(_keyIncluded, filter.includedPaths.toList());
+    await _box.put(_keyCustom, filter.customPaths.toList());
     await _box.put(_keyMinDuration, filter.minDurationSeconds);
   }
 }

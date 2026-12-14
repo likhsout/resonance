@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../core/design_tokens.dart';
+import '../../../core/plural.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../domain/navigation_enums.dart';
 import '../../blocs/library_bloc.dart';
 import '../../blocs/library_event.dart';
 import '../../blocs/library_state.dart';
+import '../../widgets/expressive/expressive.dart';
 import 'folder_manager_page.dart';
 
 /// Material 3 Expressive Library & Storage Settings Page.
@@ -27,174 +30,194 @@ class LibrarySettingsPage extends StatelessWidget {
 
           return ListView(
             padding: const EdgeInsets.symmetric(
-              vertical: DesignTokens.space12,
-              horizontal: DesignTokens.space16,
+              vertical: AppShapes.space12,
+              horizontal: AppShapes.space16,
             ),
             children: [
-              // Music Folders Section
-              _buildSectionHeader(context, 'DIRECTORY MANAGEMENT', Icons.folder_special_rounded),
-              const SizedBox(height: DesignTokens.space8),
-              Card(
-                elevation: 0,
-                color: colorScheme.surfaceContainerLow,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(DesignTokens.radiusGroupedOuter),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(DesignTokens.space16),
-                  child: Column(
-                    children: [
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Container(
-                          padding: const EdgeInsets.all(DesignTokens.space8),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer.withValues(alpha: 0.6),
-                            shape: BoxShape.circle,
+              const ExpressiveSectionHeader(
+                title: 'Folders',
+                subtitle: 'Which folders appear, and short clips',
+              ),
+              ExpressiveGroupedList(
+                elevated: true,
+                items: [
+                  ExpressiveGroupedItem(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const FolderManagerPage(),
+                        ),
+                      );
+                    },
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppShapes.space16,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        ExpressivePolygonBadge(
+                          icon: Icons.folder_shared_rounded,
+                          size: 40,
+                          iconSize: 20,
+                          backgroundColor: colorScheme.primaryContainer,
+                          foregroundColor: colorScheme.onPrimaryContainer,
+                        ),
+                        const SizedBox(width: AppShapes.space12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Music folders',
+                                style: theme.textTheme.titleSmall,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                switch (filter.mode) {
+                                  FolderFilterMode.allExceptHidden =>
+                                    filter.excludedPaths.isEmpty
+                                        ? 'All folders shown'
+                                        : '${countLabel(filter.excludedPaths.length, 'folder')} hidden',
+                                  FolderFilterMode.onlySelected =>
+                                    '${countLabel(filter.includedPaths.length, 'folder')} selected',
+                                },
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
                           ),
-                          child: Icon(Icons.folder_shared_rounded, color: colorScheme.primary, size: 20),
                         ),
-                        title: const Text('Music Folders Manager', style: TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(
-                          filter.excludedPaths.isNotEmpty
-                              ? '${filter.excludedPaths.length} directories excluded from library'
-                              : 'Manage included & excluded music folders',
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const FolderManagerPage()),
+                        const Icon(Icons.chevron_right_rounded),
+                      ],
+                    ),
+                  ),
+                  ExpressiveGroupedItem(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppShapes.space16,
+                      vertical: 8,
+                    ),
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: ExpressivePolygonBadge(
+                        icon: Icons.filter_alt_rounded,
+                        size: 40,
+                        iconSize: 20,
+                        backgroundColor: colorScheme.primaryContainer,
+                        foregroundColor: colorScheme.onPrimaryContainer,
+                      ),
+                      title: Text(
+                        'Hide short clips',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      subtitle: Text(
+                        filter.minDurationSeconds == 0
+                            ? 'Off: ringtones and voice notes are shown'
+                            : 'Hiding anything shorter than ${filter.minDurationSeconds} seconds',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      trailing: DropdownButton<int>(
+                        value: filter.minDurationSeconds,
+                        underline: const SizedBox(),
+                        borderRadius: BorderRadius.circular(AppShapes.row),
+                        items: const [
+                          DropdownMenuItem(value: 0, child: Text('All (0s)')),
+                          DropdownMenuItem(value: 15, child: Text('≥ 15s')),
+                          DropdownMenuItem(value: 30, child: Text('≥ 30s')),
+                          DropdownMenuItem(value: 60, child: Text('≥ 60s')),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            context.read<LibraryBloc>().add(
+                              UpdateFolderFilterEvent(
+                                filter.copyWith(minDurationSeconds: val),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppShapes.space24),
+
+              const ExpressiveSectionHeader(
+                title: 'Storage & Scans',
+                subtitle: 'Find newly added music',
+              ),
+              ExpressiveGroupedList(
+                elevated: true,
+                items: [
+                  ExpressiveGroupedItem(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppShapes.space16,
+                      vertical: 8,
+                    ),
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: ExpressivePolygonBadge(
+                        icon: Icons.refresh_rounded,
+                        size: 40,
+                        iconSize: 20,
+                        backgroundColor: colorScheme.primaryContainer,
+                        foregroundColor: colorScheme.onPrimaryContainer,
+                      ),
+                      title: Text(
+                        'Rescan for music',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      subtitle: Text(
+                        'Looks for music added since the last scan, including SD cards',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      trailing: OutlinedButton(
+                        child: const Text('Scan Now'),
+                        onPressed: () {
+                          context.read<LibraryBloc>().add(
+                            const RefreshLibraryEvent(),
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Scanning storage for new audio tracks...',
+                              ),
+                              duration: Duration(seconds: 2),
+                            ),
                           );
                         },
                       ),
-                      const Divider(height: 20),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Container(
-                          padding: const EdgeInsets.all(DesignTokens.space8),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer.withValues(alpha: 0.6),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(Icons.filter_alt_rounded, color: colorScheme.primary, size: 20),
-                        ),
-                        title: const Text('Clutter Filter Threshold', style: TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(
-                          filter.minDurationSeconds == 0
-                              ? 'Disabled (includes ringtones & voice notes)'
-                              : 'Hiding tracks shorter than ${filter.minDurationSeconds} seconds',
-                        ),
-                        trailing: DropdownButton<int>(
-                          value: filter.minDurationSeconds,
-                          underline: const SizedBox(),
-                          borderRadius: BorderRadius.circular(16),
-                          items: const [
-                            DropdownMenuItem(value: 0, child: Text('All (0s)')),
-                            DropdownMenuItem(value: 15, child: Text('≥ 15s')),
-                            DropdownMenuItem(value: 30, child: Text('≥ 30s')),
-                            DropdownMenuItem(value: 60, child: Text('≥ 60s')),
-                          ],
-                          onChanged: (val) {
-                            if (val != null) {
-                              context.read<LibraryBloc>().add(
-                                    UpdateFolderFilterEvent(
-                                      filter.copyWith(minDurationSeconds: val),
-                                    ),
-                                  );
-                            }
-                          },
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: DesignTokens.space24),
-
-              // Library Scans Section
-              _buildSectionHeader(context, 'STORAGE & SCANS', Icons.sync_rounded),
-              const SizedBox(height: DesignTokens.space8),
-              Card(
-                elevation: 0,
-                color: colorScheme.surfaceContainerLow,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(DesignTokens.radiusGroupedOuter),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(DesignTokens.space16),
-                  child: Column(
-                    children: [
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Container(
-                          padding: const EdgeInsets.all(DesignTokens.space8),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer.withValues(alpha: 0.6),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(Icons.refresh_rounded, color: colorScheme.primary, size: 20),
-                        ),
-                        title: const Text('Rescan Device Music', style: TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: const Text('Forces a comprehensive scan for newly added tracks and SD card audio'),
-                        trailing: OutlinedButton(
-                          child: const Text('Scan Now'),
-                          onPressed: () {
-                            context.read<LibraryBloc>().add(const RefreshLibraryEvent());
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Scanning storage for new audio tracks...'),
-                                duration: Duration(seconds: 2),
-                              ),
-                            );
-                          },
-                        ),
+                  ExpressiveGroupedItem(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppShapes.space16,
+                      vertical: 8,
+                    ),
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: ExpressivePolygonBadge(
+                        icon: Icons.sd_card_rounded,
+                        size: 40,
+                        iconSize: 20,
+                        backgroundColor: colorScheme.primaryContainer,
+                        foregroundColor: colorScheme.onPrimaryContainer,
                       ),
-                      const Divider(height: 20),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Container(
-                          padding: const EdgeInsets.all(DesignTokens.space8),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer.withValues(alpha: 0.6),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(Icons.sd_card_rounded, color: colorScheme.primary, size: 20),
-                        ),
-                        title: const Text('Storage Safety Guard', style: TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: const Text('Mathematical sandbox isolation • 100% Offline read-only media access'),
+                      title: Text(
+                        'Read-only access',
+                        style: theme.textTheme.titleSmall,
                       ),
-                    ],
+                      subtitle: Text(
+                        'Resonance never changes or deletes your files',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(height: DesignTokens.space32),
+              const SizedBox(height: AppShapes.space32),
             ],
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildSectionHeader(BuildContext context, String title, IconData icon) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 2),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: colorScheme.primary),
-          const SizedBox(width: DesignTokens.space8),
-          Text(
-            title,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.2,
-            ),
-          ),
-        ],
       ),
     );
   }

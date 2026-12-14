@@ -83,3 +83,20 @@ class ToggleReplayGainEvent extends SettingsEvent {
   @override
   List<Object?> get props => [enabled];
 }
+
+class ToggleStatsOverlayEvent extends SettingsEvent {
+  final bool enabled;
+  const ToggleStatsOverlayEvent(this.enabled);
+
+  @override
+  List<Object?> get props => [enabled];
+}
+
+class ChangeResumeMinDurationEvent extends SettingsEvent {
+  /// 0 = remember every track.
+  final int minutes;
+  const ChangeResumeMinDurationEvent(this.minutes);
+
+  @override
+  List<Object?> get props => [minutes];
+}

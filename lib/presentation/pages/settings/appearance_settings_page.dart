@@ -1,18 +1,29 @@
-import 'package:expressive_m3/expressive_m3.dart';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../core/app_theme.dart';
-import '../../../core/design_tokens.dart';
 import '../../../core/dynamic_theme_cubit.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../blocs/settings_bloc.dart';
 import '../../blocs/settings_event.dart';
 import '../../blocs/settings_state.dart';
-import '../../widgets/squiggly_seek_bar.dart';
+import '../../widgets/expressive/expressive.dart';
 
-/// Material 3 Expressive Appearance & Theming Settings Page.
+/// Appearance settings: a live preview, theme, pure black and accent colour.
 class AppearanceSettingsPage extends StatelessWidget {
   const AppearanceSettingsPage({super.key});
+
+  void _setThemeMode(BuildContext context, ThemeMode mode) {
+    context.read<SettingsBloc>().add(ChangeThemeModeEvent(mode));
+    context.read<DynamicThemeCubit>().setThemeMode(mode);
+  }
+
+  void _setAccent(BuildContext context, String key) {
+    context.read<SettingsBloc>().add(ChangeAccentColorEvent(key));
+    context.read<DynamicThemeCubit>().setAccentKey(key);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,456 +31,342 @@ class AppearanceSettingsPage extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Appearance & Themes'),
-        centerTitle: false,
-      ),
+      appBar: AppBar(title: const Text('Appearance'), centerTitle: false),
       body: BlocBuilder<SettingsBloc, SettingsState>(
         builder: (context, state) {
-          final isDynamicSelected = state.accentColorKey == AppAccents.dynamicKey;
+          final pureBlackAvailable = state.themeMode != ThemeMode.light;
+          final pureBlackHint = switch (state.themeMode) {
+            ThemeMode.light => 'Only used with the dark theme',
+            ThemeMode.dark => 'Black background, easier on OLED screens',
+            ThemeMode.system => 'Used when your phone is in dark mode',
+          };
+          final accent = AppAccents.fromKey(state.accentColorKey);
 
           return ListView(
             padding: const EdgeInsets.symmetric(
-              vertical: DesignTokens.space12,
-              horizontal: DesignTokens.space16,
+              vertical: AppShapes.space12,
+              horizontal: AppShapes.space16,
             ),
             children: [
-              // Theme Mode Card
-              _buildSectionHeader(context, 'THEME MODE', Icons.brightness_6_rounded),
-              const SizedBox(height: DesignTokens.space8),
-              Card(
-                elevation: 0,
-                color: colorScheme.surfaceContainerLow,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(DesignTokens.radiusGroupedOuter),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(DesignTokens.space16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Display Mode',
-                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: DesignTokens.space12),
-                      SegmentedButton<ThemeMode>(
-                        showSelectedIcon: false,
-                        style: SegmentedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              const _ThemePreview(),
+              const SizedBox(height: AppShapes.space16),
+              ExpressiveGroupedList(
+                items: [
+                  ExpressiveGroupedItem(
+                    padding: const EdgeInsets.all(AppShapes.space16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Theme', style: theme.textTheme.titleSmall),
+                        const SizedBox(height: AppShapes.space12),
+                        SegmentedButton<ThemeMode>(
+                          showSelectedIcon: false,
+                          expandedInsets: EdgeInsets.zero,
+                          segments: const [
+                            ButtonSegment(
+                              value: ThemeMode.system,
+                              icon: Icon(Icons.brightness_auto_rounded),
+                              label: _SegmentLabel('System'),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.light,
+                              icon: Icon(Icons.light_mode_rounded),
+                              label: _SegmentLabel('Light'),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.dark,
+                              icon: Icon(Icons.dark_mode_rounded),
+                              label: _SegmentLabel('Dark'),
+                            ),
+                          ],
+                          selected: {state.themeMode},
+                          onSelectionChanged: (selection) =>
+                              _setThemeMode(context, selection.first),
                         ),
-                        segments: const [
-                          ButtonSegment(
-                            value: ThemeMode.system,
-                            icon: Icon(Icons.brightness_auto_rounded, size: 18),
-                            label: Text('System'),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.light,
-                            icon: Icon(Icons.light_mode_rounded, size: 18),
-                            label: Text('Light'),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.dark,
-                            icon: Icon(Icons.dark_mode_rounded, size: 18),
-                            label: Text('Dark'),
-                          ),
-                        ],
-                        selected: {state.themeMode},
-                        onSelectionChanged: (modes) {
-                          final mode = modes.first;
-                          context.read<SettingsBloc>().add(ChangeThemeModeEvent(mode));
-                          context.read<DynamicThemeCubit>().setThemeMode(mode);
-                        },
-                      ),
-                      const SizedBox(height: DesignTokens.space16),
-                      SwitchListTile(
+                      ],
+                    ),
+                  ),
+                  ExpressiveGroupedItem(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppShapes.space16,
+                      vertical: 4,
+                    ),
+                    child: AnimatedOpacity(
+                      duration: AppMotion.medium,
+                      curve: AppMotion.emphasized,
+                      opacity: pureBlackAvailable ? 1 : 0.5,
+                      child: SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        secondary: Container(
-                          padding: const EdgeInsets.all(DesignTokens.space8),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer.withValues(alpha: 0.5),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(Icons.contrast_rounded, color: colorScheme.primary, size: 20),
+                        title: Text(
+                          'Pure black',
+                          style: theme.textTheme.titleSmall,
                         ),
-                        title: const Text('AMOLED Pure Black', style: TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: const Text('True #000000 background for maximum OLED battery savings'),
+                        subtitle: AnimatedSwitcher(
+                          duration: AppMotion.quick,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.centerLeft,
+                            children: [...previous, ?current],
+                          ),
+                          child: Text(
+                            pureBlackHint,
+                            key: ValueKey(pureBlackHint),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
                         value: state.amoledDark,
-                        onChanged: (value) {
-                          context.read<SettingsBloc>().add(ToggleAmoledDarkEvent(value));
-                        },
+                        onChanged: pureBlackAvailable
+                            ? (value) => context.read<SettingsBloc>().add(
+                                ToggleAmoledDarkEvent(value),
+                              )
+                            : null,
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: DesignTokens.space24),
-
-              // Color Palettes
-              _buildSectionHeader(context, 'COLOR PALETTES', Icons.palette_rounded),
-              const SizedBox(height: DesignTokens.space8),
-              Card(
-                elevation: 0,
-                color: colorScheme.surfaceContainerLow,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(DesignTokens.radiusGroupedOuter),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(DesignTokens.space16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Dynamic Monet Palette
-                      PressableScale(
-                        child: GestureDetector(
-                          onTap: () {
-                            context.read<SettingsBloc>().add(const ChangeAccentColorEvent(AppAccents.dynamicKey));
-                            context.read<DynamicThemeCubit>().setAccentKey(AppAccents.dynamicKey);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.all(DesignTokens.space16),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  colorScheme.primaryContainer.withValues(alpha: 0.8),
-                                  colorScheme.secondaryContainer.withValues(alpha: 0.6),
-                                  colorScheme.surfaceContainerHigh,
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
+                  ExpressiveGroupedItem(
+                    padding: const EdgeInsets.all(AppShapes.space16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Accent colour',
+                                style: theme.textTheme.titleSmall,
                               ),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: isDynamicSelected ? colorScheme.primary : Colors.transparent,
-                                width: 2,
-                              ),
-                              boxShadow: isDynamicSelected
-                                  ? [
-                                      BoxShadow(
-                                        color: colorScheme.primary.withValues(alpha: 0.25),
-                                        blurRadius: 14,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ]
-                                  : null,
                             ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: const SweepGradient(
-                                      colors: [
-                                        Color(0xFF6750A4),
-                                        Color(0xFF0061A4),
-                                        Color(0xFF006A6A),
-                                        Color(0xFF2E6C38),
-                                        Color(0xFF8C5000),
-                                        Color(0xFFB3261E),
-                                        Color(0xFF9B4062),
-                                        Color(0xFF6750A4),
-                                      ],
+                            AnimatedSwitcher(
+                              duration: AppMotion.quick,
+                              transitionBuilder: (child, animation) =>
+                                  FadeTransition(
+                                    opacity: animation,
+                                    child: ScaleTransition(
+                                      scale: animation,
+                                      child: child,
                                     ),
                                   ),
-                                  child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 22),
+                              child: Container(
+                                key: ValueKey(accent.key),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
                                 ),
-                                const SizedBox(width: DesignTokens.space12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Text(
-                                            'Dynamic Monet Engine',
-                                            style: theme.textTheme.titleMedium?.copyWith(
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                          const SizedBox(width: DesignTokens.space8),
-                                          if (isDynamicSelected)
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: colorScheme.primary,
-                                                borderRadius: BorderRadius.circular(8),
-                                              ),
-                                              child: Text(
-                                                'ACTIVE',
-                                                style: theme.textTheme.labelSmall?.copyWith(
-                                                  color: colorScheme.onPrimary,
-                                                  fontWeight: FontWeight.bold,
-                                                  letterSpacing: 0.6,
-                                                  fontSize: 10,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'Extracts rich colors dynamically from system wallpaper & album art',
-                                        style: theme.textTheme.bodySmall?.copyWith(
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Container(
-                                  width: 22,
-                                  height: 22,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: isDynamicSelected ? colorScheme.primary : colorScheme.outline,
-                                      width: 2,
-                                    ),
-                                  ),
-                                  child: isDynamicSelected
-                                      ? Center(
-                                          child: Container(
-                                            width: 10,
-                                            height: 10,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: colorScheme.primary,
-                                            ),
-                                          ),
-                                        )
-                                      : null,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: DesignTokens.space16),
-
-                      Text(
-                        'Curated Accent Palettes',
-                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: DesignTokens.space8),
-                      GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          childAspectRatio: 2.3,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
-                        ),
-                        itemCount: AppAccents.options.where((o) => !o.isDynamic).length,
-                        itemBuilder: (context, index) {
-                          final staticOptions = AppAccents.options.where((o) => !o.isDynamic).toList();
-                          final option = staticOptions[index];
-                          final isSelected = state.accentColorKey == option.key;
-                          final accentColor = option.color ?? colorScheme.primary;
-
-                          return PressableScale(
-                            child: GestureDetector(
-                              onTap: () {
-                                context.read<SettingsBloc>().add(ChangeAccentColorEvent(option.key));
-                                context.read<DynamicThemeCubit>().setAccentKey(option.key);
-                              },
-                              child: AnimatedContainer(
-                                duration: DesignTokens.durationQuick,
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                 decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? accentColor.withValues(alpha: 0.16)
-                                      : colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: isSelected ? accentColor : colorScheme.outlineVariant.withValues(alpha: 0.4),
-                                    width: isSelected ? 2.0 : 1.0,
+                                  color: colorScheme.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(
+                                    AppShapes.pill,
                                   ),
                                 ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 28,
-                                      height: 28,
-                                      decoration: BoxDecoration(
-                                        color: accentColor,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: isSelected
-                                          ? const Icon(Icons.check_rounded, color: Colors.white, size: 16)
-                                          : null,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        option.label,
-                                        style: theme.textTheme.titleSmall?.copyWith(
-                                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                                          color: isSelected ? accentColor : colorScheme.onSurface,
-                                          fontSize: 13,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
+                                child: Text(
+                                  accent.label,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: colorScheme.onSecondaryContainer,
+                                  ),
                                 ),
                               ),
                             ),
-                          );
-                        },
-                      ),
-                    ],
+                          ],
+                        ),
+                        const SizedBox(height: AppShapes.space16),
+                        _DynamicAccentTile(
+                          selected: accent.isDynamic,
+                          onTap: () =>
+                              _setAccent(context, AppAccents.dynamicKey),
+                        ),
+                        const SizedBox(height: AppShapes.space16),
+                        _AccentSwatchRow(
+                          selectedKey: state.accentColorKey,
+                          onSelect: (key) => _setAccent(context, key),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(height: DesignTokens.space24),
-
-              // Seekbar Wave Style
-              _buildSectionHeader(context, 'PLAYER SEEKBAR STYLE', Icons.graphic_eq_rounded),
-              const SizedBox(height: DesignTokens.space8),
-              Card(
-                elevation: 0,
-                color: colorScheme.surfaceContainerLow,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(DesignTokens.radiusGroupedOuter),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(DesignTokens.space16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Sinusoidal Waves vs. Sleek Straight Track',
-                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: DesignTokens.space4),
-                      Text(
-                        'Choose the seekbar motion physics on the full now-playing screen',
-                        style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: DesignTokens.space16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildProgressStyleTile(
-                              context,
-                              label: 'Sinusoidal Wave',
-                              isStraight: false,
-                              isSelected: state.progressBarStyle != 'straight',
-                              onTap: () {
-                                context.read<SettingsBloc>().add(const ChangeProgressBarStyleEvent('wave'));
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: DesignTokens.space12),
-                          Expanded(
-                            child: _buildProgressStyleTile(
-                              context,
-                              label: 'Sleek Straight',
-                              isStraight: true,
-                              isSelected: state.progressBarStyle == 'straight',
-                              onTap: () {
-                                context.read<SettingsBloc>().add(const ChangeProgressBarStyleEvent('straight'));
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: DesignTokens.space32),
+              const SizedBox(height: AppShapes.space32),
             ],
           );
         },
       ),
     );
   }
+}
 
-  Widget _buildSectionHeader(BuildContext context, String title, IconData icon) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+/// Segment label that never wraps; it shrinks a little on narrow screens.
+class _SegmentLabel extends StatelessWidget {
+  final String text;
 
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 2),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: colorScheme.primary),
-          const SizedBox(width: DesignTokens.space8),
-          Text(
-            title,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.2,
-            ),
-          ),
-        ],
-      ),
+  const _SegmentLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, maxLines: 1, softWrap: false),
     );
   }
+}
 
-  Widget _buildProgressStyleTile(
-    BuildContext context, {
-    required String label,
-    required bool isStraight,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
+/// A miniature screen drawn with the live colour scheme, so theme, pure black
+/// and accent changes show up here the moment they are picked.
+class _ThemePreview extends StatelessWidget {
+  const _ThemePreview();
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final scheme = theme.colorScheme;
+    const duration = AppMotion.medium;
+    const curve = AppMotion.emphasized;
 
-    return PressableScale(
-      child: GestureDetector(
-        onTap: onTap,
+    Widget bar(double width, Color color, {double height = 8}) {
+      return AnimatedContainer(
+        duration: duration,
+        curve: curve,
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(height / 2),
+        ),
+      );
+    }
+
+    Widget bubble({
+      required bool outgoing,
+      required double width,
+      required Color color,
+      required Color ink,
+    }) {
+      const r = Radius.circular(16);
+      const tail = Radius.circular(4);
+      return Align(
+        alignment: outgoing ? Alignment.centerRight : Alignment.centerLeft,
         child: AnimatedContainer(
-          duration: DesignTokens.durationQuick,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          duration: duration,
+          curve: curve,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: isSelected
-                ? colorScheme.primaryContainer.withValues(alpha: 0.4)
-                : colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isSelected ? colorScheme.primary : colorScheme.outlineVariant.withValues(alpha: 0.4),
-              width: isSelected ? 2.0 : 1.0,
+            color: color,
+            borderRadius: BorderRadius.only(
+              topLeft: r,
+              topRight: r,
+              bottomLeft: outgoing ? r : tail,
+              bottomRight: outgoing ? tail : r,
             ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              bar(width, ink.withValues(alpha: 0.75), height: 6),
+              const SizedBox(height: 5),
+              bar(width * 0.6, ink.withValues(alpha: 0.45), height: 6),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ExcludeSemantics(
+      child: AnimatedContainer(
+        duration: duration,
+        curve: curve,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.cardColor(scheme),
+          borderRadius: BorderRadius.circular(AppShapes.hero),
+        ),
+        child: AnimatedContainer(
+          duration: duration,
+          curve: curve,
+          height: 196,
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              Column(
                 children: [
-                  Text(
-                    label,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                      color: isSelected ? colorScheme.primary : colorScheme.onSurface,
+                  // Mini app bar.
+                  AnimatedContainer(
+                    duration: duration,
+                    curve: curve,
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    color: scheme.surfaceContainer,
+                    child: Row(
+                      children: [
+                        AnimatedContainer(
+                          duration: duration,
+                          curve: curve,
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        bar(72, scheme.onSurface.withValues(alpha: 0.8)),
+                        const Spacer(),
+                        Icon(
+                          Icons.more_vert_rounded,
+                          size: 18,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ],
                     ),
                   ),
-                  if (isSelected)
-                    Icon(Icons.check_circle_rounded, color: colorScheme.primary, size: 18),
-                ],
-              ),
-              const SizedBox(height: DesignTokens.space8),
-              IgnorePointer(
-                child: SizedBox(
-                  height: 24,
-                  child: SquigglySeekBar(
-                    positionMs: 45000,
-                    durationMs: 120000,
-                    isPlaying: true,
-                    isStraight: isStraight,
-                    onSeek: (_) {},
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                      child: Column(
+                        children: [
+                          bubble(
+                            outgoing: false,
+                            width: 96,
+                            color: scheme.surfaceContainerHighest,
+                            ink: scheme.onSurface,
+                          ),
+                          const SizedBox(height: 8),
+                          bubble(
+                            outgoing: true,
+                            width: 80,
+                            color: scheme.primary,
+                            ink: scheme.onPrimary,
+                          ),
+                          const Spacer(),
+                          Row(
+                            children: [
+                              const _PreviewChip(selected: true),
+                              const SizedBox(width: 6),
+                              const _PreviewChip(selected: false),
+                              const Spacer(),
+                              // Mini FAB.
+                              AnimatedContainer(
+                                duration: duration,
+                                curve: curve,
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: scheme.tertiaryContainer,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  Icons.music_note_rounded,
+                                  size: 18,
+                                  color: scheme.onTertiaryContainer,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
@@ -477,4 +374,347 @@ class AppearanceSettingsPage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PreviewChip extends StatelessWidget {
+  final bool selected;
+
+  const _PreviewChip({required this.selected});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AnimatedContainer(
+      duration: AppMotion.medium,
+      curve: AppMotion.emphasized,
+      height: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: selected ? scheme.secondaryContainer : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: selected ? Colors.transparent : scheme.outlineVariant,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (selected) ...[
+            Icon(
+              Icons.check_rounded,
+              size: 14,
+              color: scheme.onSecondaryContainer,
+            ),
+            const SizedBox(width: 4),
+          ],
+          Container(
+            width: selected ? 30 : 38,
+            height: 6,
+            decoration: BoxDecoration(
+              color: (selected
+                      ? scheme.onSecondaryContainer
+                      : scheme.onSurfaceVariant)
+                  .withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The three key tones (primary, secondary, tertiary) of a seed colour, in
+/// the brightness currently on screen.
+List<Color> _tonesFor(Color seed, Brightness brightness) {
+  final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
+  return [scheme.primary, scheme.secondary, scheme.tertiary];
+}
+
+/// Featured option for wallpaper / album-art colours.
+class _DynamicAccentTile extends StatelessWidget {
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _DynamicAccentTile({required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final wallpaper = context.read<DynamicThemeCubit>().wallpaperSeed;
+    // When dynamic is active the live scheme already is the dynamic one.
+    final tones = selected
+        ? [scheme.primary, scheme.secondary, scheme.tertiary]
+        : _tonesFor(wallpaper ?? AppTheme.defaultSeed, scheme.brightness);
+
+    return SpringPress(
+      onTap: onTap,
+      haptic: PressHaptic.selection,
+      semanticLabel: 'Dynamic accent, from wallpaper and album art',
+      selected: selected,
+      builder: (context, press) {
+        return Transform.scale(
+          scale: 1 - 0.03 * press,
+          child: AnimatedContainer(
+            duration: AppMotion.medium,
+            curve: AppMotion.emphasized,
+            padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+            decoration: BoxDecoration(
+              color: selected
+                  ? scheme.primaryContainer
+                  : scheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(
+                selected ? AppShapes.space16 : AppShapes.pill,
+              ),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      _TriToneSwatch(tones: tones, size: 44, morph: 0),
+                      Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 20,
+                        color: Colors.white,
+                        shadows: const [
+                          Shadow(color: Color(0x66000000), blurRadius: 6),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Dynamic',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: selected
+                              ? scheme.onPrimaryContainer
+                              : scheme.onSurface,
+                        ),
+                      ),
+                      Text(
+                        'From your wallpaper and album art',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: selected
+                              ? scheme.onPrimaryContainer.withValues(
+                                  alpha: 0.8,
+                                )
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AnimatedSwitcher(
+                  duration: AppMotion.quick,
+                  transitionBuilder: (child, animation) =>
+                      ScaleTransition(scale: animation, child: child),
+                  child: selected
+                      ? Icon(
+                          Icons.check_circle_rounded,
+                          key: const ValueKey('on'),
+                          color: scheme.primary,
+                        )
+                      : const SizedBox(key: ValueKey('off'), width: 24),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// One row of fixed accent swatches, sized to fit the card width.
+class _AccentSwatchRow extends StatelessWidget {
+  final String selectedKey;
+  final ValueChanged<String> onSelect;
+
+  const _AccentSwatchRow({required this.selectedKey, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).colorScheme.brightness;
+    final fixed = AppAccents.options.where((o) => !o.isDynamic).toList();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 8.0;
+        final size = ((constraints.maxWidth - gap * (fixed.length - 1)) /
+                fixed.length)
+            .clamp(34.0, 52.0);
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final option in fixed)
+              _AccentSwatch(
+                label: option.label,
+                tones: _tonesFor(option.color!, brightness),
+                size: size,
+                selected: option.key == selectedKey,
+                onTap: () => onSelect(option.key),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A three-tone swatch. When selected it morphs into a scalloped cookie with
+/// an outline and a check mark.
+class _AccentSwatch extends StatelessWidget {
+  final String label;
+  final List<Color> tones;
+  final double size;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _AccentSwatch({
+    required this.label,
+    required this.tones,
+    required this.size,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return SpringPress(
+      onTap: onTap,
+      haptic: PressHaptic.selection,
+      semanticLabel: '$label accent',
+      tooltip: label,
+      selected: selected,
+      builder: (context, press) {
+        return Transform.scale(
+          scale: 1 - 0.12 * press,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: selected ? 1 : 0),
+            duration: const Duration(milliseconds: 420),
+            curve: Curves.easeOutBack,
+            builder: (context, morph, _) {
+              final m = morph.clamp(0.0, 1.2);
+              return SizedBox(
+                width: size,
+                height: size,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // Outline ring, grown in as the swatch is selected.
+                    Opacity(
+                      opacity: morph.clamp(0.0, 1.0),
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          shape: ScallopBorder(
+                            lobes: 8,
+                            depth: 0.10 * m,
+                            rotation: m * math.pi / 8,
+                            side: BorderSide(
+                              color: scheme.onSurface,
+                              width: 2.5,
+                            ),
+                          ),
+                        ),
+                        child: SizedBox.square(dimension: size),
+                      ),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.all(5 * morph.clamp(0.0, 1.0)),
+                      child: _TriToneSwatch(
+                        tones: tones,
+                        size: size,
+                        morph: m,
+                      ),
+                    ),
+                    Transform.scale(
+                      scale: morph.clamp(0.0, 1.2),
+                      child: Icon(
+                        Icons.check_rounded,
+                        size: size * 0.42,
+                        color: Colors.white,
+                        shadows: const [
+                          Shadow(color: Color(0x66000000), blurRadius: 6),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Circle split into primary (top half), secondary (bottom left) and
+/// tertiary (bottom right). [morph] turns the circle into a cookie.
+class _TriToneSwatch extends StatelessWidget {
+  final List<Color> tones;
+  final double size;
+  final double morph;
+
+  const _TriToneSwatch({
+    required this.tones,
+    required this.size,
+    required this.morph,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipPath(
+      clipper: ShapeBorderClipper(
+        shape: ScallopBorder(
+          lobes: 8,
+          depth: 0.10 * morph,
+          rotation: morph * math.pi / 8,
+        ),
+      ),
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: _TriTonePainter(tones),
+      ),
+    );
+  }
+}
+
+class _TriTonePainter extends CustomPainter {
+  final List<Color> tones;
+
+  const _TriTonePainter(this.tones);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final paint = Paint();
+    canvas.drawRect(Rect.fromLTWH(0, 0, w, h / 2), paint..color = tones[0]);
+    canvas.drawRect(
+      Rect.fromLTWH(0, h / 2, w / 2, h / 2),
+      paint..color = tones[1],
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(w / 2, h / 2, w / 2, h / 2),
+      paint..color = tones[2],
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TriTonePainter oldDelegate) =>
+      !listEquals(oldDelegate.tones, tones);
 }

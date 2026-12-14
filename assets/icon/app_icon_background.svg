@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Resonance "Ripple cookie". Full 108dp adaptive layer; launchers show the inner 72dp.
+       The PNGs next to this file are rendered from the same design. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1" gradientTransform="rotate(-10 .5 .5)">
+      <stop offset="0" stop-color="#2E1048"/>
+      <stop offset="0.5" stop-color="#78246E"/>
+      <stop offset="1" stop-color="#D64878"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.70" cy="0.25" r="0.35">
+      <stop offset="0" stop-color="#FFAA96" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FFAA96" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+</svg>

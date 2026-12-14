@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:resonance/core/errors.dart';
 import 'package:resonance/domain/audio_repository.dart';
+import 'package:resonance/domain/folder_filter.dart';
 import 'package:resonance/domain/track.dart';
 import 'package:resonance/presentation/blocs/library_bloc.dart';
 import 'package:resonance/presentation/blocs/library_event.dart';
@@ -147,5 +148,41 @@ void main() {
             .having((s) => s.filteredTracks.first.title, 'first title', 'Solar Flare'),
       ],
     );
+  });
+
+  test('hiding a folder removes its tracks from visibleTracks only', () async {
+    const keep = Track(
+      id: 'k',
+      title: 'Keep',
+      artist: 'A',
+      album: 'B',
+      durationMs: 100000,
+      uri: '/storage/emulated/0/Music/keep.mp3',
+    );
+    const drop = Track(
+      id: 'd',
+      title: 'Drop',
+      artist: 'A',
+      album: 'B',
+      durationMs: 100000,
+      uri: '/storage/emulated/0/MusicOld/drop.mp3',
+    );
+    when(() => mockRepository.getLocalTracks())
+        .thenAnswer((_) async => [keep, drop]);
+
+    final bloc = LibraryBloc(mockRepository);
+    bloc.add(const LoadLibraryEvent());
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(bloc.state.visibleTracks, [keep, drop]);
+
+    bloc.add(const UpdateFolderFilterEvent(
+      FolderFilter(excludedPaths: {'/storage/emulated/0/MusicOld'}),
+    ));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(bloc.state.allTracks, [keep, drop]);
+    expect(bloc.state.visibleTracks, [keep]);
+    expect(bloc.state.filteredTracks, [keep]);
+    await bloc.close();
   });
 }

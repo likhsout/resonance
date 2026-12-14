@@ -1,9 +1,17 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'dart:ui' show lerpDouble;
 
-/// Material 3 Expressive control pill with bouncy tactile spring physics,
-/// stadium pill shape support, micro-rotational tilts, and haptic feedback.
-class BouncyControlPill extends StatefulWidget {
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/theme/app_motion.dart';
+import 'expressive/spring_press.dart';
+
+/// Material 3 Expressive icon control.
+///
+/// On press it gives way on a spring, its corners tighten from a full pill
+/// towards a squircle, and it rebounds on release. It can also be squeezed by
+/// a neighbouring control ([neighborPress]) so a group moves together.
+class BouncyControlPill extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final double size;
@@ -15,7 +23,18 @@ class BouncyControlPill extends StatefulWidget {
   final bool isSelected;
   final bool isStadium;
   final bool showIndicatorDot;
-  final double tiltAngle; // subtle rotation in radians during press
+
+  /// Subtle rotation in radians at full press.
+  final double tiltAngle;
+
+  /// Short text shown under the icon (e.g. the current playback speed).
+  final String? badgeLabel;
+
+  /// Press amount of an adjacent control; this one narrows as it grows.
+  final ValueListenable<double>? neighborPress;
+
+  /// Side that stays fixed while squeezed by [neighborPress].
+  final Alignment squeezeAlignment;
 
   const BouncyControlPill({
     super.key,
@@ -31,132 +50,135 @@ class BouncyControlPill extends StatefulWidget {
     this.isStadium = false,
     this.showIndicatorDot = false,
     this.tiltAngle = 0.0,
+    this.badgeLabel,
+    this.neighborPress,
+    this.squeezeAlignment = Alignment.center,
   });
 
   @override
-  State<BouncyControlPill> createState() => _BouncyControlPillState();
-}
-
-class _BouncyControlPillState extends State<BouncyControlPill>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _animController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 140),
-    reverseDuration: const Duration(milliseconds: 380),
-  );
-
-  late final Animation<double> _scaleAnimation = Tween<double>(
-    begin: 1.0,
-    end: 0.86,
-  ).animate(CurvedAnimation(
-    parent: _animController,
-    curve: Curves.easeInCubic,
-    reverseCurve: Curves.elasticOut,
-  ));
-
-  @override
-  void dispose() {
-    _animController.dispose();
-    super.dispose();
-  }
-
-  void _handleTapDown(TapDownDetails _) {
-    HapticFeedback.lightImpact();
-    _animController.forward();
-  }
-
-  void _handleTapUp(TapUpDetails _) {
-    _animController.reverse();
-    widget.onTap();
-  }
-
-  void _handleTapCancel() {
-    _animController.reverse();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
 
-    final effectiveWidth = widget.width ?? (widget.isStadium ? widget.size * 1.25 : widget.size);
-    final effectiveHeight = widget.height ?? widget.size;
+    final effectiveWidth = width ?? (isStadium ? size * 1.25 : size);
+    final effectiveHeight = height ?? size;
 
-    final effectiveBg = widget.color ??
-        (widget.isSelected
+    final restBg =
+        color ??
+        (isSelected
             ? colorScheme.secondaryContainer
-            : colorScheme.surfaceContainerHighest.withValues(alpha: 0.65));
-
-    final effectiveIconColor = widget.iconColor ??
-        (widget.isSelected
+            : colorScheme.surfaceContainerHigh);
+    final pressedBg = isSelected
+        ? colorScheme.primaryContainer
+        : colorScheme.surfaceContainerHighest;
+    final effectiveIconColor =
+        iconColor ??
+        (isSelected
             ? colorScheme.onSecondaryContainer
             : colorScheme.onSurfaceVariant);
 
-    Widget pill = AnimatedBuilder(
-      animation: _animController,
-      builder: (context, child) {
-        final currentTilt = widget.tiltAngle * _animController.value;
-        return Transform.scale(
-          scale: _scaleAnimation.value,
-          child: Transform.rotate(
-            angle: currentTilt,
-            child: child,
+    Widget pill = SpringPress(
+      onTap: onTap,
+      tooltip: tooltip,
+      selected: isSelected ? true : null,
+      builder: (context, press) {
+        final p = press.clamp(0.0, 1.0);
+        final radius = lerpDouble(
+          effectiveHeight / 2,
+          effectiveHeight * 0.30,
+          p,
+        )!;
+        return Transform.rotate(
+          angle: tiltAngle * press,
+          child: Transform.scale(
+            scale: 1 - 0.10 * press,
+            child: Container(
+              width: effectiveWidth,
+              height: effectiveHeight,
+              decoration: BoxDecoration(
+                color: color ?? Color.lerp(restBg, pressedBg, p),
+                borderRadius: BorderRadius.circular(radius),
+              ),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: AppMotion.quick,
+                      switchInCurve: Curves.easeOutBack,
+                      transitionBuilder: (child, animation) => ScaleTransition(
+                        scale: animation,
+                        child: FadeTransition(opacity: animation, child: child),
+                      ),
+                      child: Icon(
+                        icon,
+                        key: ValueKey('${icon.codePoint}_$isSelected'),
+                        size: (effectiveHeight * 0.48).clamp(20.0, 32.0),
+                        color: effectiveIconColor,
+                      ),
+                    ),
+                    if (!showIndicatorDot)
+                      AnimatedSize(
+                        duration: AppMotion.quick,
+                        curve: AppMotion.emphasized,
+                        child: AnimatedSwitcher(
+                          duration: AppMotion.quick,
+                          switchInCurve: AppMotion.emphasized,
+                          switchOutCurve: AppMotion.standard,
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: ScaleTransition(
+                              scale: Tween(begin: 0.85, end: 1.0).animate(anim),
+                              child: child,
+                            ),
+                          ),
+                          child: badgeLabel != null
+                              ? Text(
+                                  badgeLabel!,
+                                  key: ValueKey(badgeLabel),
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        fontSize: 9,
+                                        height: 1.1,
+                                        color: effectiveIconColor,
+                                      ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      )
+                    else if (showIndicatorDot)
+                      AnimatedContainer(
+                        duration: AppMotion.quick,
+                        curve: AppMotion.emphasized,
+                        margin: EdgeInsets.only(top: isSelected ? 2 : 0),
+                        width: isSelected ? 4 : 0,
+                        height: isSelected ? 4 : 0,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ),
         );
       },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        width: effectiveWidth,
-        height: effectiveHeight,
-        decoration: BoxDecoration(
-          color: effectiveBg,
-          borderRadius: BorderRadius.circular(effectiveHeight / 2),
-          border: widget.isSelected
-              ? Border.all(color: colorScheme.primary.withValues(alpha: 0.3), width: 1.5)
-              : null,
-        ),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                widget.icon,
-                size: (effectiveHeight * 0.48).clamp(20.0, 32.0),
-                color: effectiveIconColor,
-              ),
-              if (widget.showIndicatorDot && widget.isSelected) ...[
-                const SizedBox(height: 2),
-                Container(
-                  width: 4,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: colorScheme.primary,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
     );
 
-    if (widget.tooltip != null) {
-      pill = Tooltip(message: widget.tooltip!, child: pill);
+    final neighbor = neighborPress;
+    if (neighbor != null) {
+      pill = ValueListenableBuilder<double>(
+        valueListenable: neighbor,
+        builder: (context, n, child) => Transform(
+          alignment: squeezeAlignment,
+          transform: Matrix4.diagonal3Values(1 - 0.12 * n, 1, 1),
+          child: child,
+        ),
+        child: pill,
+      );
     }
 
-    return Semantics(
-      button: true,
-      label: widget.tooltip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: _handleTapDown,
-        onTapUp: _handleTapUp,
-        onTapCancel: _handleTapCancel,
-        child: pill,
-      ),
-    );
+    return pill;
   }
 }

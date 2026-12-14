@@ -1,16 +1,23 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import '../../core/motion_schemes.dart';
+import 'dart:ui' show lerpDouble;
 
-/// Material 3 Expressive morphing play/pause button.
-/// Morphs between an expressive rounded squircle and soft pill shape,
-/// with an ambient pulsing musical aura while playing.
-class ExpressivePlayPauseButton extends StatefulWidget {
+import 'package:flutter/material.dart';
+
+import '../../core/theme/app_motion.dart';
+import 'expressive/spring_press.dart';
+
+/// Material 3 Expressive play / pause button.
+///
+/// A circle while paused and a wider squircle while playing; the shape change
+/// and the press both run on springs, and the glyph swaps with a small turn.
+class ExpressivePlayPauseButton extends StatelessWidget {
   final bool isPlaying;
   final VoidCallback onTap;
   final double size;
   final Color? backgroundColor;
   final Color? iconColor;
+
+  /// Mirrors the press amount so neighbouring controls can make room.
+  final ValueNotifier<double>? pressNotifier;
 
   const ExpressivePlayPauseButton({
     super.key,
@@ -19,135 +26,78 @@ class ExpressivePlayPauseButton extends StatefulWidget {
     this.size = 72.0,
     this.backgroundColor,
     this.iconColor,
+    this.pressNotifier,
   });
-
-  @override
-  State<ExpressivePlayPauseButton> createState() => _ExpressivePlayPauseButtonState();
-}
-
-class _ExpressivePlayPauseButtonState extends State<ExpressivePlayPauseButton>
-    with TickerProviderStateMixin {
-  late final AnimationController _iconAnimController = AnimationController(
-    vsync: this,
-    duration: AppMotion.quick,
-  );
-
-  late final AnimationController _pulseController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1800),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.isPlaying) {
-      _iconAnimController.value = 1.0;
-      _pulseController.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant ExpressivePlayPauseButton oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.isPlaying != oldWidget.isPlaying) {
-      if (widget.isPlaying) {
-        _iconAnimController.forward();
-        _pulseController.repeat(reverse: true);
-      } else {
-        _iconAnimController.reverse();
-        _pulseController.stop();
-        _pulseController.value = 0.0;
-      }
-    }
-  }
-
-  late final AnimationController _pressController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 140),
-    reverseDuration: const Duration(milliseconds: 400),
-  );
-
-  late final Animation<double> _scaleAnimation = Tween<double>(
-    begin: 1.0,
-    end: 0.88,
-  ).animate(CurvedAnimation(
-    parent: _pressController,
-    curve: Curves.easeInCubic,
-    reverseCurve: Curves.elasticOut,
-  ));
-
-  @override
-  void dispose() {
-    _iconAnimController.dispose();
-    _pulseController.dispose();
-    _pressController.dispose();
-    super.dispose();
-  }
-
-  void _handleTapDown(TapDownDetails _) {
-    HapticFeedback.mediumImpact();
-    _pressController.forward();
-  }
-
-  void _handleTapUp(TapUpDetails _) {
-    _pressController.reverse();
-    widget.onTap();
-  }
-
-  void _handleTapCancel() {
-    _pressController.reverse();
-  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bg = widget.backgroundColor ?? theme.colorScheme.primary;
-    final fg = widget.iconColor ?? theme.colorScheme.onPrimary;
+    final bg = backgroundColor ?? theme.colorScheme.primary;
+    final fg = iconColor ?? theme.colorScheme.onPrimary;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
-    final targetRadius = widget.isPlaying ? widget.size * 0.32 : widget.size * 0.5;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: isPlaying ? 1.0 : 0.0),
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 420),
+      curve: Curves.easeOutBack,
+      builder: (context, morph, _) {
+        return SpringPress(
+          onTap: onTap,
+          haptic: PressHaptic.medium,
+          pressNotifier: pressNotifier,
+          semanticLabel: isPlaying ? 'Pause' : 'Play',
+          builder: (context, press) {
+            final p = press.clamp(0.0, 1.0);
+            final width = size * (1 + 0.12 * morph) * (1 + 0.06 * press);
+            final height = size * (1 - 0.08 * press);
+            final restRadius = lerpDouble(size / 2, size * 0.30, morph)!;
+            final radius = lerpDouble(restRadius, size * 0.24, p)!;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: _handleTapDown,
-      onTapUp: _handleTapUp,
-      onTapCancel: _handleTapCancel,
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_pulseController, _pressController]),
-        builder: (context, child) {
-          final pulseScale = widget.isPlaying ? 0.3 + (_pulseController.value * 0.25) : 0.25;
-          final pulseBlur = widget.isPlaying ? 14.0 + (_pulseController.value * 10.0) : 10.0;
-
-          return Transform.scale(
-            scale: _scaleAnimation.value,
-            child: AnimatedContainer(
-              duration: AppMotion.quick,
-              curve: AppMotion.expressiveSpring,
-              width: widget.size,
-              height: widget.size,
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(targetRadius),
-                boxShadow: [
-                  BoxShadow(
-                    color: bg.withValues(alpha: pulseScale),
-                    blurRadius: pulseBlur,
-                    spreadRadius: widget.isPlaying ? 1.0 : 0.0,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
+            return SizedBox(
+              // Fixed footprint: the button stretches inside it, so the row
+              // around it never reflows while it morphs.
+              width: size * 1.20,
+              height: size,
               child: Center(
-                child: AnimatedIcon(
-                  icon: AnimatedIcons.play_pause,
-                  progress: _iconAnimController,
-                  color: fg,
-                  size: widget.size * 0.50,
+                child: Container(
+                  width: width,
+                  height: height,
+                  decoration: BoxDecoration(
+                    color: Color.lerp(
+                      bg,
+                      Color.alphaBlend(fg.withValues(alpha: 0.08), bg),
+                      p,
+                    ),
+                    borderRadius: BorderRadius.circular(radius),
+                  ),
+                  child: AnimatedSwitcher(
+                    duration: reduceMotion ? Duration.zero : AppMotion.medium,
+                    switchInCurve: Curves.easeOutBack,
+                    switchOutCurve: Curves.easeIn,
+                    transitionBuilder: (child, animation) => RotationTransition(
+                      turns: Tween(begin: 0.75, end: 1.0).animate(animation),
+                      child: ScaleTransition(
+                        scale: animation,
+                        child: FadeTransition(opacity: animation, child: child),
+                      ),
+                    ),
+                    child: Icon(
+                      isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      key: ValueKey(isPlaying),
+                      color: fg,
+                      size: size * 0.52,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          );
-        },
-      ),
+            );
+          },
+        );
+      },
     );
   }
 }

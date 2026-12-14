@@ -1,10 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:simple_audio_kit/simple_audio_kit.dart';
 
 import '../core/errors.dart';
 import '../domain/track.dart';
-import 'artwork_cache_service.dart';
 
 abstract class AudioEngineService {
   Future<void> init();
@@ -45,20 +45,50 @@ class AudioEngineServiceImpl implements AudioEngineService {
 
     final playUrl = rawPath.startsWith('file://') ? rawPath : 'file://$rawPath';
 
-    final artworkUri = await ArtworkCacheService.getArtworkFileUri(
-      int.tryParse(track.id) ?? 0,
-      albumId: track.albumId,
-    );
+    Object? loadError;
+    final errorSub = Audio.errorStream.listen((e) => loadError ??= e);
 
-    await Audio.play(
-      playUrl,
-      id: track.id,
-      title: track.title,
-      artist: track.artist,
-      album: track.album,
-      image: artworkUri,
-      duration: Duration(milliseconds: track.durationMs),
-    );
+    try {
+      // The engine's play future only completes when playback ends or is
+      // paused, unless it was already playing. Waiting on it would block the
+      // caller for the whole track, so wait for "loaded and started" instead.
+      final wasPlaying = Audio.playbackStateNow == AudioPlaybackState.playing;
+      final playFuture = Audio.play(
+        playUrl,
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        duration: Duration(milliseconds: track.durationMs),
+      );
+
+      var startedPlaying = wasPlaying;
+      if (wasPlaying) {
+        await playFuture;
+      } else {
+        final started = Audio.playbackStateStream
+            .firstWhere((s) => s == AudioPlaybackState.playing)
+            .then<void>((_) => startedPlaying = true, onError: (Object _) {});
+        await Future.any<void>([
+          playFuture.catchError((Object e) {
+            loadError ??= e;
+          }),
+          started,
+        ]);
+      }
+
+      // Let a just-reported load error reach the listener.
+      await Future<void>.delayed(Duration.zero);
+      if (loadError != null) {
+        throw AudioEngineException('Could not play this file: $loadError');
+      }
+      if (!startedPlaying &&
+          Audio.playbackStateNow != AudioPlaybackState.playing) {
+        throw const AudioEngineException('Playback could not be started');
+      }
+    } finally {
+      await errorSub.cancel();
+    }
 
     if (initialPositionMs > 0) {
       await Audio.seek(Duration(milliseconds: initialPositionMs));
@@ -72,7 +102,9 @@ class AudioEngineServiceImpl implements AudioEngineService {
 
   @override
   Future<void> resume() async {
-    await Audio.resume();
+    // Not awaited: the engine's resume future completes only when playback
+    // next pauses or ends.
+    unawaited(Audio.resume().catchError((Object _) {}));
   }
 
   @override
