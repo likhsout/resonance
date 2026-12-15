@@ -34,8 +34,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   Timer? _checkpointTimer;
 
   final List<int> _shuffleHistory = [];
+  final List<String> _playNextUids = [];
   int _consecutiveFailures = 0;
   int _loadGeneration = 0;
+  String? _completedTrackId;
 
   /// Whether the audio engine currently holds the track shown in [state].
   /// False after a session restore, after the queue completes, and after a
@@ -280,17 +282,22 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     PlayTrackRequested event,
     Emitter<PlayerState> emit,
   ) async {
-    // If switching from an existing track, save outgoing position
+    // If switching from an existing track, save outgoing position unless it
+    // just finished naturally (in which case clearPosition already ran).
     if (state.currentTrack != null &&
-        state.currentTrack!.id != event.track.id) {
+        state.currentTrack!.id != event.track.id &&
+        state.currentTrack!.id != _completedTrackId) {
       await _positionRepository.savePosition(
         state.currentTrack!.id,
         state.positionMs,
       );
     }
+    _completedTrackId = null;
 
     final List<QueueItem> newQueue;
     if (event.queue != null) {
+      _shuffleHistory.clear();
+      _playNextUids.clear();
       newQueue = event.queue!.map((t) => QueueItem.fromTrack(t)).toList();
     } else if (state.queue.isEmpty) {
       newQueue = [QueueItem.fromTrack(event.track)];
@@ -520,11 +527,25 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   ) async {
     if (state.queue.isEmpty) return;
 
-    if (state.currentTrack != null) {
+    if (state.currentTrack != null &&
+        state.currentTrack!.id != _completedTrackId) {
       await _positionRepository.savePosition(
         state.currentTrack!.id,
         state.positionMs,
       );
+    }
+
+    // Honor explicit "Play Next" items even when Shuffle is enabled.
+    while (_playNextUids.isNotEmpty) {
+      final uid = _playNextUids.removeAt(0);
+      final idx = state.queue.indexWhere((item) => item.uid == uid);
+      if (idx >= 0) {
+        if (state.isShuffleEnabled && state.currentIndex >= 0) {
+          _shuffleHistory.add(state.currentIndex);
+        }
+        add(PlayTrackRequested(state.queue[idx].track, queueIndex: idx));
+        return;
+      }
     }
 
     if (state.isShuffleEnabled && state.queue.length > 1) {
@@ -536,26 +557,46 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         }
       }
 
-      final int nextIndex;
       if (unplayed.isNotEmpty) {
-        nextIndex = unplayed[Random().nextInt(unplayed.length)];
-      } else {
-        // Reset shuffle history when all played
+        final nextIndex = unplayed[Random().nextInt(unplayed.length)];
+        if (state.currentIndex >= 0) {
+          _shuffleHistory.add(state.currentIndex);
+        }
+        add(
+          PlayTrackRequested(
+            state.queue[nextIndex].track,
+            queueIndex: nextIndex,
+          ),
+        );
+        return;
+      }
+
+      if (state.repeatMode == PlaybackRepeatMode.all) {
+        // Reset shuffle history when all played and repeat-all is active
         _shuffleHistory.clear();
         final remaining = List.generate(state.queue.length, (i) => i)
           ..remove(state.currentIndex);
-        nextIndex = remaining.isNotEmpty
+        final nextIndex = remaining.isNotEmpty
             ? remaining[Random().nextInt(remaining.length)]
             : 0;
+        if (state.currentIndex >= 0) {
+          _shuffleHistory.add(state.currentIndex);
+        }
+        add(
+          PlayTrackRequested(
+            state.queue[nextIndex].track,
+            queueIndex: nextIndex,
+          ),
+        );
+        return;
       }
 
-      if (state.currentIndex >= 0) {
-        _shuffleHistory.add(state.currentIndex);
-      }
-
-      add(
-        PlayTrackRequested(state.queue[nextIndex].track, queueIndex: nextIndex),
-      );
+      // Repeat is off and every track in the shuffle pass has played: stop cleanly.
+      _engineLoaded = false;
+      emit(state.copyWith(status: PlaybackStatus.completed, positionMs: 0));
+      try {
+        await _audioService.stop();
+      } catch (_) {}
       return;
     }
 
@@ -707,6 +748,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     } else {
       currentQueue.add(newItem);
     }
+    _playNextUids.add(newItem.uid);
     emit(state.copyWith(queue: currentQueue));
     _persistSession();
   }
@@ -753,13 +795,14 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   ) {
     final currentQueue = List<QueueItem>.from(state.queue);
     if (event.index < currentQueue.length) {
-      currentQueue.removeAt(event.index);
+      final removed = currentQueue.removeAt(event.index);
+      _playNextUids.remove(removed.uid);
 
       var updatedCurrentIndex = state.currentIndex;
+      final removedActive = event.index == state.currentIndex;
       if (event.index < state.currentIndex) {
         updatedCurrentIndex -= 1;
-      } else if (event.index == state.currentIndex) {
-        // Active item was removed
+      } else if (removedActive) {
         if (currentQueue.isEmpty) {
           updatedCurrentIndex = -1;
         } else if (updatedCurrentIndex >= currentQueue.length) {
@@ -768,9 +811,33 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       }
 
       _shuffleHistory.clear();
-      emit(
-        state.copyWith(queue: currentQueue, currentIndex: updatedCurrentIndex),
-      );
+      if (removedActive && currentQueue.isEmpty) {
+        _engineLoaded = false;
+        emit(
+          state.copyWith(
+            queue: currentQueue,
+            currentIndex: -1,
+            status: PlaybackStatus.idle,
+            positionMs: 0,
+          ),
+        );
+        unawaited(_audioService.stop());
+      } else {
+        emit(
+          state.copyWith(
+            queue: currentQueue,
+            currentIndex: updatedCurrentIndex,
+          ),
+        );
+        if (removedActive && updatedCurrentIndex >= 0) {
+          add(
+            PlayTrackRequested(
+              currentQueue[updatedCurrentIndex].track,
+              queueIndex: updatedCurrentIndex,
+            ),
+          );
+        }
+      }
       _persistSession();
     }
   }
@@ -850,6 +917,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   ) async {
     final finishedTrack = state.currentTrack;
     if (finishedTrack != null) {
+      _completedTrackId = finishedTrack.id;
       await _positionRepository.clearPosition(finishedTrack.id);
     }
 

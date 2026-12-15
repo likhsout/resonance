@@ -184,7 +184,7 @@ class SettingsPage extends StatelessWidget {
                           context,
                           icon: Icons.verified_user_rounded,
                           title: 'About',
-                          subtitle: 'Version 1.1.1 • No internet access',
+                          subtitle: 'Version 1.1.2 • No internet access',
                           onTap: () {
                             Navigator.push(
                               context,

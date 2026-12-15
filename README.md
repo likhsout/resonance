@@ -2,7 +2,7 @@
 
 **Resonance** is a 100% offline, Material 3 Expressive local music player for Android built with Flutter.
 
-- **Latest Release:** [v1.1.0](https://github.com/likhsout/resonance/releases/tag/v1.1.0) (`app-arm64-v8a-release.apk`)
+- **Latest Release:** [v1.1.2](https://github.com/likhsout/resonance/releases/tag/v1.1.2) (`app-arm64-v8a-release.apk`)
 - **Privacy Guarantee:** Zero `INTERNET` permission, zero analytics, zero telemetry.
 
 ---

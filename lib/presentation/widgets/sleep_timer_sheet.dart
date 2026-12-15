@@ -123,8 +123,10 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
       return;
     }
     HapticFeedback.selectionClick();
+    final maxDuration = const Duration(minutes: SleepTimerSheet.maxMinutes);
+    final extended = remaining + Duration(minutes: minutes);
     service.startDurationTimer(
-      remaining + Duration(minutes: minutes),
+      extended > maxDuration ? maxDuration : extended,
       onTrigger: _pauseCallback(),
     );
   }

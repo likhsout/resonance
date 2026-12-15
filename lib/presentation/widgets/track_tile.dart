@@ -459,6 +459,7 @@ class TrackTile extends StatelessWidget {
 
   void _showCreatePlaylistDialog(BuildContext context) {
     final controller = TextEditingController();
+    var submitted = false;
     showDialog(
       context: context,
       builder: (dlgCtx) => AlertDialog(
@@ -481,8 +482,10 @@ class TrackTile extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () async {
+              if (submitted) return;
               final name = controller.text.trim();
               if (name.isNotEmpty) {
+                submitted = true;
                 final playlistCubit = context.read<PlaylistCubit>();
                 final created = await playlistCubit.createPlaylist(name);
                 await playlistCubit.addTrackToPlaylist(created.id, track);

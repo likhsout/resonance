@@ -2,6 +2,19 @@
 
 All notable changes to **Resonance** are documented in this file.
 
+## [1.1.2+4] - 2026-12-15
+
+### Added
+- **Permanent Release Signing**: Configured `android/app/build.gradle.kts` to sign release builds with a dedicated 2048-bit RSA release keystore (`resonance-release.jks`), enabling seamless in-place upgrades going forward.
+
+### Fixed
+- **Queue & Shuffle Edge Cases**:
+  - Removing the currently playing track from the queue now loads the replacement track cleanly instead of skipping the next one.
+  - Shuffle with Repeat Off now stops cleanly once every track has played instead of looping indefinitely.
+  - **Play Next** items now play immediately next even when Shuffle is enabled.
+  - Natural track completion no longer re-saves the cleared playback position.
+- **Polish**: Capped Sleep Timer `+5`/`+15 min` extensions at 240 minutes, fixed `"1 tracks"` / `"1 results found"` plurals, and guarded the New Playlist **Create** button against double-tap duplicates.
+
 ## [1.1.1+3] - 2026-12-14
 
 ### Added

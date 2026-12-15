@@ -574,7 +574,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${albumTracks.length} tracks • ${representativeTrack.artist}',
+                    '${countLabel(albumTracks.length, 'track')} • ${representativeTrack.artist}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall,

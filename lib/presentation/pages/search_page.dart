@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/plural.dart';
 import '../../core/theme/app_theme.dart';
 import '../blocs/library_bloc.dart';
 import '../blocs/library_state.dart';
@@ -154,7 +155,7 @@ class _SearchPageState extends State<SearchPage> {
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(22, 4, 22, 8),
                       child: Text(
-                        '${results.length} results found',
+                        '${countLabel(results.length, 'result')} found',
                         style: theme.textTheme.labelMedium,
                       ),
                     ),
