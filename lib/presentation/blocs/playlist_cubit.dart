@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../domain/playlist.dart';
 import '../../domain/playlist_repository.dart';
 import '../../domain/track.dart';
@@ -8,15 +9,9 @@ class PlaylistState extends Equatable {
   final List<Playlist> playlists;
   final bool isLoading;
 
-  const PlaylistState({
-    this.playlists = const [],
-    this.isLoading = false,
-  });
+  const PlaylistState({this.playlists = const [], this.isLoading = false});
 
-  PlaylistState copyWith({
-    List<Playlist>? playlists,
-    bool? isLoading,
-  }) {
+  PlaylistState copyWith({List<Playlist>? playlists, bool? isLoading}) {
     return PlaylistState(
       playlists: playlists ?? this.playlists,
       isLoading: isLoading ?? this.isLoading,
@@ -56,7 +51,20 @@ class PlaylistCubit extends Cubit<PlaylistState> {
     await loadPlaylists();
   }
 
-  Future<void> removeTrackFromPlaylist(String playlistId, String trackId) async {
+  Future<void> addTracksToPlaylist(
+    String playlistId,
+    List<Track> tracks,
+  ) async {
+    for (final track in tracks) {
+      await _repository.addTrackToPlaylist(playlistId, track);
+    }
+    await loadPlaylists();
+  }
+
+  Future<void> removeTrackFromPlaylist(
+    String playlistId,
+    String trackId,
+  ) async {
     await _repository.removeTrackFromPlaylist(playlistId, trackId);
     await loadPlaylists();
   }

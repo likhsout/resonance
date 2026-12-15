@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
@@ -20,6 +21,8 @@ import 'track_details_sheet.dart';
 class TrackTile extends StatelessWidget {
   final Track track;
   final bool isPlaying;
+  final bool selectionMode;
+  final bool isSelected;
   final VoidCallback? onTap;
   final VoidCallback? onFavoriteTap;
 
@@ -27,6 +30,8 @@ class TrackTile extends StatelessWidget {
     super.key,
     required this.track,
     this.isPlaying = false,
+    this.selectionMode = false,
+    this.isSelected = false,
     this.onTap,
     this.onFavoriteTap,
   });
@@ -118,7 +123,9 @@ class TrackTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: TweenAnimationBuilder<Color?>(
           tween: ColorTween(
-            end: isPlaying
+            end: selectionMode && isSelected
+                ? colorScheme.secondaryContainer.withValues(alpha: 0.55)
+                : isPlaying
                 ? colorScheme.primaryContainer.withValues(alpha: 0.45)
                 : Colors.transparent,
           ),
@@ -126,10 +133,17 @@ class TrackTile extends StatelessWidget {
           curve: AppMotion.emphasized,
           builder: (context, bgColor, child) => ExpressivePressable(
             borderRadius: BorderRadius.circular(AppShapes.row),
-            elevated: isPlaying,
+            elevated: isPlaying && !selectionMode,
             color: bgColor ?? Colors.transparent,
-            onTap: onTap,
-            onLongPress: () => _showTrackOptions(context),
+            onTap: selectionMode
+                ? () {
+                    HapticFeedback.selectionClick();
+                    onTap?.call();
+                  }
+                : onTap,
+            onLongPress: selectionMode
+                ? null
+                : () => _showTrackOptions(context),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: child!,
           ),
@@ -195,36 +209,51 @@ class TrackTile extends StatelessWidget {
                 style: theme.textTheme.labelSmall,
               ),
               const SizedBox(width: 2),
-              IconButton(
-                tooltip: isFavorite
-                    ? 'Remove from favorites'
-                    : 'Add to favorites',
-                icon: Icon(
-                  isFavorite
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  color: isFavorite
-                      ? semantic.favorite
-                      : colorScheme.onSurfaceVariant,
-                  size: 20,
+              if (selectionMode)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Icon(
+                    isSelected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    color: isSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                    size: 24,
+                  ),
+                )
+              else ...[
+                IconButton(
+                  tooltip: isFavorite
+                      ? 'Remove from favorites'
+                      : 'Add to favorites',
+                  icon: Icon(
+                    isFavorite
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    color: isFavorite
+                        ? semantic.favorite
+                        : colorScheme.onSurfaceVariant,
+                    size: 20,
+                  ),
+                  onPressed: () {
+                    if (onFavoriteTap != null) {
+                      onFavoriteTap!();
+                    } else {
+                      context.read<FavoritesCubit>().toggleFavorite(track.id);
+                    }
+                  },
                 ),
-                onPressed: () {
-                  if (onFavoriteTap != null) {
-                    onFavoriteTap!();
-                  } else {
-                    context.read<FavoritesCubit>().toggleFavorite(track.id);
-                  }
-                },
-              ),
-              IconButton(
-                tooltip: 'More options',
-                icon: Icon(
-                  Icons.more_vert_rounded,
-                  color: colorScheme.onSurfaceVariant,
-                  size: 20,
+                IconButton(
+                  tooltip: 'More options',
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    color: colorScheme.onSurfaceVariant,
+                    size: 20,
+                  ),
+                  onPressed: () => _showTrackOptions(context),
                 ),
-                onPressed: () => _showTrackOptions(context),
-              ),
+              ],
             ],
           ),
         ),

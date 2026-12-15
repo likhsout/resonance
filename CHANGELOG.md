@@ -2,6 +2,12 @@
 
 All notable changes to **Resonance** are documented in this file.
 
+## [1.1.3+5] - 2026-12-15
+
+### Added
+- **Multi-Select Songs for Playlists**: Added a **Select multiple songs** mode (`checklist` icon) in the Library Songs view with select-all / clear-all controls and a batch **Add to Playlist** sheet (including creating a new playlist directly from the selected tracks).
+- **Batch Add Inside Playlists**: Added an **Add songs** button inside custom playlist detail sheets with a searchable multi-select picker.
+
 ## [1.1.2+4] - 2026-12-15
 
 ### Added

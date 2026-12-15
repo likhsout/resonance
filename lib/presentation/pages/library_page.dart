@@ -33,6 +33,8 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _isSearching = false;
+  bool _isSelecting = false;
+  final Set<String> _selectedTrackIds = {};
   LibrarySegment _currentSegment = LibrarySegment.songs;
   LibraryBloc? _libraryBloc;
 
@@ -106,234 +108,330 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
       pageTitle = 'Playlists';
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: _isSearching
-            ? TextField(
-                controller: _searchController,
-                autofocus: true,
-                decoration: InputDecoration(
-                  hintText: 'Search songs, artists, albums...',
-                  border: InputBorder.none,
-                  hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+    return PopScope(
+      canPop: !_isSelecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isSelecting) {
+          setState(() {
+            _isSelecting = false;
+            _selectedTrackIds.clear();
+          });
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: _isSelecting
+              ? IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Cancel selection',
+                  onPressed: () {
+                    setState(() {
+                      _isSelecting = false;
+                      _selectedTrackIds.clear();
+                    });
+                  },
+                )
+              : null,
+          title: _isSelecting
+              ? Text('${_selectedTrackIds.length} selected')
+              : _isSearching
+              ? TextField(
+                  controller: _searchController,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    hintText: 'Search songs, artists, albums...',
+                    border: InputBorder.none,
+                    hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                style: theme.textTheme.titleMedium,
-                onChanged: (query) {
-                  context.read<LibraryBloc>().add(
-                    SearchQueryChangedEvent(query),
-                  );
-                },
-              )
-            : Text(pageTitle),
-        actions: [
-          IconButton(
-            icon: Icon(
-              _isSearching ? Icons.close_rounded : Icons.search_rounded,
-            ),
-            onPressed: () {
-              setState(() {
-                if (_isSearching) {
-                  _isSearching = false;
-                  _searchController.clear();
-                  context.read<LibraryBloc>().add(
-                    const SearchQueryChangedEvent(''),
-                  );
-                } else {
-                  _isSearching = true;
-                }
-              });
-            },
-          ),
-          BlocBuilder<LibraryBloc, LibraryState>(
-            buildWhen: (prev, curr) => prev.sortOption != curr.sortOption,
-            builder: (context, state) {
-              return PopupMenuButton<TrackSortOption>(
-                icon: const Icon(Icons.sort_rounded),
-                tooltip: 'Sort Songs',
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppShapes.row),
-                ),
-                initialValue: state.sortOption,
-                onSelected: (option) {
-                  context.read<LibraryBloc>().add(
-                    ChangeSortOptionEvent(option),
-                  );
-                },
-                itemBuilder: (context) => const [
-                  PopupMenuItem(
-                    value: TrackSortOption.titleAsc,
-                    child: Text('Title (A-Z)'),
-                  ),
-                  PopupMenuItem(
-                    value: TrackSortOption.titleDesc,
-                    child: Text('Title (Z-A)'),
-                  ),
-                  PopupMenuItem(
-                    value: TrackSortOption.artistAsc,
-                    child: Text('Artist (A-Z)'),
-                  ),
-                  PopupMenuItem(
-                    value: TrackSortOption.durationDesc,
-                    child: Text('Duration (Longest)'),
-                  ),
-                  PopupMenuItem(
-                    value: TrackSortOption.dateAddedDesc,
-                    child: Text('Recently Added'),
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (effectiveCategory == 'Tracks' && !_isSearching)
-            BlocBuilder<LibraryBloc, LibraryState>(
-              buildWhen: (prev, curr) =>
-                  prev.activeCategory != curr.activeCategory ||
-                  prev.filteredTracks.length != curr.filteredTracks.length,
-              builder: (context, state) {
-                final isFavActive = state.activeCategory == 'Favorites';
-                return SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16.0,
-                    vertical: 4.0,
-                  ),
-                  child: Row(
-                    children: [
-                      SegmentedButton<LibrarySegment>(
-                        segments: const [
-                          ButtonSegment(
-                            value: LibrarySegment.songs,
-                            label: Text('Songs'),
-                            icon: Icon(Icons.music_note_rounded, size: 16),
-                          ),
-                          ButtonSegment(
-                            value: LibrarySegment.albums,
-                            label: Text('Albums'),
-                            icon: Icon(Icons.album_rounded, size: 16),
-                          ),
-                          ButtonSegment(
-                            value: LibrarySegment.artists,
-                            label: Text('Artists'),
-                            icon: Icon(Icons.person_rounded, size: 16),
-                          ),
-                          ButtonSegment(
-                            value: LibrarySegment.playlists,
-                            label: Text('Playlists'),
-                            icon: Icon(Icons.queue_music_rounded, size: 16),
-                          ),
-                          ButtonSegment(
-                            value: LibrarySegment.folders,
-                            label: Text('Folders'),
-                            icon: Icon(Icons.folder_rounded, size: 16),
-                          ),
-                        ],
-                        selected: {_currentSegment},
-                        showSelectedIcon: false,
-                        style: const ButtonStyle(
-                          visualDensity: VisualDensity.compact,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  style: theme.textTheme.titleMedium,
+                  onChanged: (query) {
+                    context.read<LibraryBloc>().add(
+                      SearchQueryChangedEvent(query),
+                    );
+                  },
+                )
+              : Text(pageTitle),
+          actions: _isSelecting
+              ? [
+                  BlocBuilder<LibraryBloc, LibraryState>(
+                    builder: (context, libState) {
+                      final visible = _resolveTracks(
+                        libState,
+                        _watchFavoriteIds(context),
+                      );
+                      final allSelected =
+                          visible.isNotEmpty &&
+                          visible.every(
+                            (t) => _selectedTrackIds.contains(t.id),
+                          );
+                      return IconButton(
+                        icon: Icon(
+                          allSelected
+                              ? Icons.deselect_rounded
+                              : Icons.select_all_rounded,
                         ),
-                        onSelectionChanged: (selected) {
-                          final next = selected.first;
-                          setState(() {
-                            _currentSegment = next;
-                            if (_isSearching &&
-                                (next == LibrarySegment.playlists ||
-                                    next == LibrarySegment.folders)) {
-                              _isSearching = false;
-                              _searchController.clear();
-                              context.read<LibraryBloc>().add(
-                                const SearchQueryChangedEvent(''),
-                              );
-                            }
-                          });
-                        },
-                      ),
-                      const SizedBox(width: 10),
-                      FilterChip(
-                        selected: isFavActive,
-                        visualDensity: VisualDensity.compact,
-                        avatar: Icon(
-                          isFavActive
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          size: 16,
-                          color: isFavActive
-                              ? semantic.favorite
-                              : colorScheme.onSurfaceVariant,
-                        ),
-                        label: const Text('Favorites'),
-                        onSelected: (selected) {
+                        tooltip: allSelected ? 'Clear selection' : 'Select all',
+                        onPressed: visible.isEmpty
+                            ? null
+                            : () {
+                                setState(() {
+                                  if (allSelected) {
+                                    _selectedTrackIds.clear();
+                                  } else {
+                                    _selectedTrackIds
+                                      ..clear()
+                                      ..addAll(visible.map((t) => t.id));
+                                  }
+                                });
+                              },
+                      );
+                    },
+                  ),
+                  BlocBuilder<LibraryBloc, LibraryState>(
+                    builder: (context, libState) {
+                      final selectedTracks = _resolveTracks(
+                        libState,
+                        _watchFavoriteIds(context),
+                      ).where((t) => _selectedTrackIds.contains(t.id)).toList();
+                      return IconButton(
+                        icon: const Icon(Icons.playlist_add_rounded),
+                        tooltip: 'Add to Playlist',
+                        onPressed: selectedTracks.isEmpty
+                            ? null
+                            : () => _showBatchAddToPlaylistSheet(
+                                context,
+                                selectedTracks,
+                              ),
+                      );
+                    },
+                  ),
+                ]
+              : [
+                  if (effectiveCategory == 'Tracks' &&
+                      _currentSegment == LibrarySegment.songs)
+                    IconButton(
+                      icon: const Icon(Icons.checklist_rounded),
+                      tooltip: 'Select multiple songs',
+                      onPressed: () {
+                        setState(() {
+                          _isSelecting = true;
+                          _selectedTrackIds.clear();
+                        });
+                      },
+                    ),
+                  IconButton(
+                    icon: Icon(
+                      _isSearching ? Icons.close_rounded : Icons.search_rounded,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        if (_isSearching) {
+                          _isSearching = false;
+                          _searchController.clear();
                           context.read<LibraryBloc>().add(
-                            FilterCategoryEvent(
-                              selected ? 'Favorites' : 'Tracks',
-                            ),
+                            const SearchQueryChangedEvent(''),
+                          );
+                        } else {
+                          _isSearching = true;
+                        }
+                      });
+                    },
+                  ),
+                  BlocBuilder<LibraryBloc, LibraryState>(
+                    buildWhen: (prev, curr) =>
+                        prev.sortOption != curr.sortOption,
+                    builder: (context, state) {
+                      return PopupMenuButton<TrackSortOption>(
+                        icon: const Icon(Icons.sort_rounded),
+                        tooltip: 'Sort Songs',
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppShapes.row),
+                        ),
+                        initialValue: state.sortOption,
+                        onSelected: (option) {
+                          context.read<LibraryBloc>().add(
+                            ChangeSortOptionEvent(option),
                           );
                         },
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          Expanded(
-            child: BlocBuilder<LibraryBloc, LibraryState>(
-              builder: (context, state) {
-                return switch (state.status) {
-                  LibraryStatus.initial || LibraryStatus.loading =>
-                    const Center(child: CircularProgressIndicator()),
-                  LibraryStatus.permissionDenied => _buildPermissionDeniedView(
-                    context,
-                  ),
-                  LibraryStatus.empty => _buildEmptyStateView(context),
-                  LibraryStatus.error => _buildErrorView(
-                    context,
-                    state.errorMessage,
-                  ),
-                  LibraryStatus.loaded => switch (effectiveCategory) {
-                    'Folders' => _buildFolderListView(
-                      context,
-                      state.visibleTracks,
-                    ),
-                    'Playlists' => _buildPlaylistsView(
-                      context,
-                      state.visibleTracks,
-                    ),
-                    _ => switch (_currentSegment) {
-                      LibrarySegment.playlists => _buildPlaylistsView(
-                        context,
-                        state.visibleTracks,
-                      ),
-                      LibrarySegment.folders => _buildFolderListView(
-                        context,
-                        state.visibleTracks,
-                      ),
-                      LibrarySegment.albums => _buildAlbumsGridView(
-                        context,
-                        _resolveTracks(state, _watchFavoriteIds(context)),
-                      ),
-                      LibrarySegment.artists => _buildArtistsListView(
-                        context,
-                        _resolveTracks(state, _watchFavoriteIds(context)),
-                      ),
-                      LibrarySegment.songs => _buildTrackListView(
-                        context,
-                        _resolveTracks(state, _watchFavoriteIds(context)),
-                      ),
+                        itemBuilder: (context) => const [
+                          PopupMenuItem(
+                            value: TrackSortOption.titleAsc,
+                            child: Text('Title (A-Z)'),
+                          ),
+                          PopupMenuItem(
+                            value: TrackSortOption.titleDesc,
+                            child: Text('Title (Z-A)'),
+                          ),
+                          PopupMenuItem(
+                            value: TrackSortOption.artistAsc,
+                            child: Text('Artist (A-Z)'),
+                          ),
+                          PopupMenuItem(
+                            value: TrackSortOption.durationDesc,
+                            child: Text('Duration (Longest)'),
+                          ),
+                          PopupMenuItem(
+                            value: TrackSortOption.dateAddedDesc,
+                            child: Text('Recently Added'),
+                          ),
+                        ],
+                      );
                     },
-                  },
-                };
-              },
+                  ),
+                  const SizedBox(width: 4),
+                ],
+        ),
+        body: Column(
+          children: [
+            if (effectiveCategory == 'Tracks' && !_isSearching)
+              BlocBuilder<LibraryBloc, LibraryState>(
+                buildWhen: (prev, curr) =>
+                    prev.activeCategory != curr.activeCategory ||
+                    prev.filteredTracks.length != curr.filteredTracks.length,
+                builder: (context, state) {
+                  final isFavActive = state.activeCategory == 'Favorites';
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16.0,
+                      vertical: 4.0,
+                    ),
+                    child: Row(
+                      children: [
+                        SegmentedButton<LibrarySegment>(
+                          segments: const [
+                            ButtonSegment(
+                              value: LibrarySegment.songs,
+                              label: Text('Songs'),
+                              icon: Icon(Icons.music_note_rounded, size: 16),
+                            ),
+                            ButtonSegment(
+                              value: LibrarySegment.albums,
+                              label: Text('Albums'),
+                              icon: Icon(Icons.album_rounded, size: 16),
+                            ),
+                            ButtonSegment(
+                              value: LibrarySegment.artists,
+                              label: Text('Artists'),
+                              icon: Icon(Icons.person_rounded, size: 16),
+                            ),
+                            ButtonSegment(
+                              value: LibrarySegment.playlists,
+                              label: Text('Playlists'),
+                              icon: Icon(Icons.queue_music_rounded, size: 16),
+                            ),
+                            ButtonSegment(
+                              value: LibrarySegment.folders,
+                              label: Text('Folders'),
+                              icon: Icon(Icons.folder_rounded, size: 16),
+                            ),
+                          ],
+                          selected: {_currentSegment},
+                          showSelectedIcon: false,
+                          style: const ButtonStyle(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onSelectionChanged: (selected) {
+                            final next = selected.first;
+                            setState(() {
+                              _currentSegment = next;
+                              if (next != LibrarySegment.songs) {
+                                _isSelecting = false;
+                                _selectedTrackIds.clear();
+                              }
+                              if (_isSearching &&
+                                  (next == LibrarySegment.playlists ||
+                                      next == LibrarySegment.folders)) {
+                                _isSearching = false;
+                                _searchController.clear();
+                                context.read<LibraryBloc>().add(
+                                  const SearchQueryChangedEvent(''),
+                                );
+                              }
+                            });
+                          },
+                        ),
+                        const SizedBox(width: 10),
+                        FilterChip(
+                          selected: isFavActive,
+                          visualDensity: VisualDensity.compact,
+                          avatar: Icon(
+                            isFavActive
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 16,
+                            color: isFavActive
+                                ? semantic.favorite
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                          label: const Text('Favorites'),
+                          onSelected: (selected) {
+                            context.read<LibraryBloc>().add(
+                              FilterCategoryEvent(
+                                selected ? 'Favorites' : 'Tracks',
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            Expanded(
+              child: BlocBuilder<LibraryBloc, LibraryState>(
+                builder: (context, state) {
+                  return switch (state.status) {
+                    LibraryStatus.initial || LibraryStatus.loading =>
+                      const Center(child: CircularProgressIndicator()),
+                    LibraryStatus.permissionDenied =>
+                      _buildPermissionDeniedView(context),
+                    LibraryStatus.empty => _buildEmptyStateView(context),
+                    LibraryStatus.error => _buildErrorView(
+                      context,
+                      state.errorMessage,
+                    ),
+                    LibraryStatus.loaded => switch (effectiveCategory) {
+                      'Folders' => _buildFolderListView(
+                        context,
+                        state.visibleTracks,
+                      ),
+                      'Playlists' => _buildPlaylistsView(
+                        context,
+                        state.visibleTracks,
+                      ),
+                      _ => switch (_currentSegment) {
+                        LibrarySegment.playlists => _buildPlaylistsView(
+                          context,
+                          state.visibleTracks,
+                        ),
+                        LibrarySegment.folders => _buildFolderListView(
+                          context,
+                          state.visibleTracks,
+                        ),
+                        LibrarySegment.albums => _buildAlbumsGridView(
+                          context,
+                          _resolveTracks(state, _watchFavoriteIds(context)),
+                        ),
+                        LibrarySegment.artists => _buildArtistsListView(
+                          context,
+                          _resolveTracks(state, _watchFavoriteIds(context)),
+                        ),
+                        LibrarySegment.songs => _buildTrackListView(
+                          context,
+                          _resolveTracks(state, _watchFavoriteIds(context)),
+                        ),
+                      },
+                    },
+                  };
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -377,7 +475,17 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                 final tile = TrackTile(
                   track: track,
                   isPlaying: isCurrent && playerState.isPlaying,
+                  selectionMode: _isSelecting,
+                  isSelected: _selectedTrackIds.contains(track.id),
                   onTap: () {
+                    if (_isSelecting) {
+                      setState(() {
+                        if (!_selectedTrackIds.remove(track.id)) {
+                          _selectedTrackIds.add(track.id);
+                        }
+                      });
+                      return;
+                    }
                     context.read<PlayerBloc>().add(
                       PlayTrackRequested(
                         track,
@@ -1019,12 +1127,208 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
   }
 
   void _openPlaylistDetails(BuildContext context, Playlist playlist) {
+    final isSmart = playlist.id.startsWith('smart_');
     _openTrackCollectionSheet(
       context: context,
       icon: Icons.queue_music_rounded,
       title: playlist.name,
       tracks: playlist.tracks,
       emptyMessage: 'This playlist has no songs yet',
+      trailingAction: isSmart
+          ? null
+          : IconButton(
+              icon: const Icon(Icons.playlist_add_rounded),
+              tooltip: 'Add songs',
+              onPressed: () {
+                Navigator.pop(context);
+                _showAddMultipleSongsToPlaylistSheet(context, playlist);
+              },
+            ),
+    );
+  }
+
+  void _showBatchAddToPlaylistSheet(
+    BuildContext context,
+    List<Track> selectedTracks,
+  ) {
+    final playlistCubit = context.read<PlaylistCubit>();
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    showExpressiveModalSheet(
+      context: context,
+      builder: (ctx) => BlocProvider.value(
+        value: playlistCubit,
+        child: BlocBuilder<PlaylistCubit, PlaylistState>(
+          builder: (context, pState) {
+            final playlists = pState.playlists;
+            return ExpressiveSheet(
+              header: Row(
+                children: [
+                  ExpressivePolygonBadge(
+                    icon: Icons.playlist_add_rounded,
+                    size: 40,
+                    iconSize: 20,
+                    backgroundColor: colorScheme.primaryContainer,
+                    foregroundColor: colorScheme.onPrimaryContainer,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Add ${countLabel(selectedTracks.length, 'song')} to…',
+                      style: theme.textTheme.titleLarge,
+                    ),
+                  ),
+                ],
+              ),
+              body: ExpressiveGroupedList(
+                elevated: false,
+                items: [
+                  ExpressiveGroupedItem(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _showCreatePlaylistAndAddTracksDialog(
+                        context,
+                        selectedTracks,
+                      );
+                    },
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.add_circle_outline_rounded,
+                        color: colorScheme.primary,
+                      ),
+                      title: const Text('New Playlist'),
+                      subtitle: const Text(
+                        'Create a playlist with these songs',
+                      ),
+                    ),
+                  ),
+                  for (final p in playlists)
+                    ExpressiveGroupedItem(
+                      onTap: () async {
+                        Navigator.pop(ctx);
+                        await playlistCubit.addTracksToPlaylist(
+                          p.id,
+                          selectedTracks,
+                        );
+                        if (mounted) {
+                          setState(() {
+                            _isSelecting = false;
+                            _selectedTrackIds.clear();
+                          });
+                        }
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Added ${countLabel(selectedTracks.length, 'song')} to "${p.name}"',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.queue_music_rounded,
+                          color: colorScheme.primary,
+                        ),
+                        title: Text(p.name),
+                        subtitle: Text(countLabel(p.tracks.length, 'song')),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _showCreatePlaylistAndAddTracksDialog(
+    BuildContext context,
+    List<Track> selectedTracks,
+  ) {
+    final controller = TextEditingController();
+    var submitted = false;
+    showDialog(
+      context: context,
+      builder: (dlgCtx) => AlertDialog(
+        title: const Text('New Playlist'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppShapes.dialog),
+        ),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Playlist name',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dlgCtx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              if (submitted) return;
+              final name = controller.text.trim();
+              if (name.isEmpty) return;
+              submitted = true;
+              final cubit = context.read<PlaylistCubit>();
+              final created = await cubit.createPlaylist(name);
+              await cubit.addTracksToPlaylist(created.id, selectedTracks);
+              if (mounted) {
+                setState(() {
+                  _isSelecting = false;
+                  _selectedTrackIds.clear();
+                });
+              }
+              if (context.mounted) {
+                Navigator.pop(dlgCtx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Created "${created.name}" with ${countLabel(selectedTracks.length, 'song')}',
+                    ),
+                  ),
+                );
+              }
+            },
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddMultipleSongsToPlaylistSheet(
+    BuildContext context,
+    Playlist playlist,
+  ) {
+    final allTracks = context.read<LibraryBloc>().state.visibleTracks;
+    final playlistCubit = context.read<PlaylistCubit>();
+    showExpressiveModalSheet(
+      context: context,
+      builder: (ctx) => _MultiSelectTracksSheet(
+        playlistName: playlist.name,
+        allTracks: allTracks,
+        existingIds: playlist.tracks.map((t) => t.id).toSet(),
+        onAdd: (tracks) async {
+          await playlistCubit.addTracksToPlaylist(playlist.id, tracks);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Added ${countLabel(tracks.length, 'song')} to "${playlist.name}"',
+                ),
+              ),
+            );
+          }
+        },
+      ),
     );
   }
 
@@ -1034,6 +1338,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
     required String title,
     required List<Track> tracks,
     required String emptyMessage,
+    Widget? trailingAction,
   }) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -1061,6 +1366,7 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
                 style: theme.textTheme.titleLarge,
               ),
             ),
+            ?trailingAction,
             if (tracks.isNotEmpty)
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.play_arrow_rounded),
@@ -1145,6 +1451,135 @@ class _LibraryPageState extends State<LibraryPage> with WidgetsBindingObserver {
       onAction: () {
         context.read<LibraryBloc>().add(const LoadLibraryEvent());
       },
+    );
+  }
+}
+
+class _MultiSelectTracksSheet extends StatefulWidget {
+  final String playlistName;
+  final List<Track> allTracks;
+  final Set<String> existingIds;
+  final Future<void> Function(List<Track> tracks) onAdd;
+
+  const _MultiSelectTracksSheet({
+    required this.playlistName,
+    required this.allTracks,
+    required this.existingIds,
+    required this.onAdd,
+  });
+
+  @override
+  State<_MultiSelectTracksSheet> createState() =>
+      _MultiSelectTracksSheetState();
+}
+
+class _MultiSelectTracksSheetState extends State<_MultiSelectTracksSheet> {
+  final TextEditingController _filterController = TextEditingController();
+  final Set<String> _pickedIds = {};
+  String _query = '';
+
+  @override
+  void dispose() {
+    _filterController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final available = widget.allTracks
+        .where((t) => !widget.existingIds.contains(t.id))
+        .where((t) {
+          if (_query.isEmpty) return true;
+          final q = _query.toLowerCase();
+          return t.title.toLowerCase().contains(q) ||
+              t.artist.toLowerCase().contains(q);
+        })
+        .toList();
+
+    return ExpressiveSheet(
+      scrollable: false,
+      bodyPadding: EdgeInsets.zero,
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ExpressivePolygonBadge(
+                icon: Icons.playlist_add_rounded,
+                size: 40,
+                iconSize: 20,
+                backgroundColor: colorScheme.primaryContainer,
+                foregroundColor: colorScheme.onPrimaryContainer,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Add to ${widget.playlistName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
+              FilledButton(
+                onPressed: _pickedIds.isEmpty
+                    ? null
+                    : () async {
+                        final chosen = widget.allTracks
+                            .where((t) => _pickedIds.contains(t.id))
+                            .toList();
+                        Navigator.pop(context);
+                        await widget.onAdd(chosen);
+                      },
+                child: Text(
+                  _pickedIds.isEmpty ? 'Add' : 'Add (${_pickedIds.length})',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _filterController,
+            decoration: InputDecoration(
+              hintText: 'Filter songs…',
+              prefixIcon: const Icon(Icons.search_rounded),
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppShapes.row),
+              ),
+            ),
+            onChanged: (v) => setState(() => _query = v.trim()),
+          ),
+        ],
+      ),
+      body: available.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: Text('No matching songs available')),
+            )
+          : ListView.builder(
+              shrinkWrap: true,
+              itemCount: available.length,
+              itemBuilder: (context, index) {
+                final track = available[index];
+                final selected = _pickedIds.contains(track.id);
+                return TrackTile(
+                  track: track,
+                  selectionMode: true,
+                  isSelected: selected,
+                  onTap: () {
+                    setState(() {
+                      if (!selected) {
+                        _pickedIds.add(track.id);
+                      } else {
+                        _pickedIds.remove(track.id);
+                      }
+                    });
+                  },
+                );
+              },
+            ),
     );
   }
 }
